@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Qtum'd</title>
+  <meta name="description" content="Random numbers on QoreChain that nobody can rig, today or after Q-Day.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400&family=Instrument+Serif&family=Newsreader:opsz@6..72&family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">{ "imports": { "viem": "https://esm.sh/viem@2.57.18" } }</script>
+</head>
+<body>
+  <header class="hero">
+    <div class="maths" aria-hidden="true"></div>
+    <div class="hero-inner">
+      <h1 class="logo" aria-label="Qtum'd">Qt<span class="u" id="u">u</span>m'd</h1>
+      <p class="hero-line">Random numbers on QoreChain that nobody can rig, today or after Q-Day.</p>
+    </div>
+  </header>
+
+  <main>
+    <section class="card" aria-labelledby="roll-title">
+      <h2 class="card-title" id="roll-title">Roll</h2>
+      <div class="roll">
+        <div>
+          <p class="label">Your number, 1 to 100</p>
+          <div class="number" id="number" aria-live="polite">&ndash;</div>
+        </div>
+        <button id="roll">Roll</button>
+      </div>
+      <ol class="strip" id="strip" hidden></ol>
+      <p class="status small" id="roll-status"></p>
+    </section>
+
+    <section aria-labelledby="rounds-title">
+      <h2 class="card-title" id="rounds-title">drand rounds</h2>
+      <div class="rounds" id="rounds" aria-live="off"></div>
+      <p class="small" style="margin-top: 8px">A new round every 3 seconds. Each request waits for a round that does not exist yet.</p>
+    </section>
+
+    <section class="card" aria-labelledby="pick-title">
+      <h2 class="card-title" id="pick-title">Giveaway picker</h2>
+      <p class="label"><label for="names">Names, one per line</label></p>
+      <textarea id="names" spellcheck="false"></textarea>
+      <div class="row">
+        <span class="small" id="pick-count">0 names</span>
+        <button class="quiet" id="pick">Pick a winner</button>
+      </div>
+      <ol class="strip" id="pick-strip" hidden></ol>
+      <p class="status small" id="pick-status"></p>
+      <div id="pick-result" hidden>
+        <p class="winner" id="winner"></p>
+        <p class="small"><a id="pick-link" href="#">Proof link</a>: anyone can open it and check the draw.</p>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="why-title">
+      <h2 class="card-title" id="why-title">Why it matters</h2>
+      <p>A smart contract cannot roll dice by itself. Every node has to reach the same answer, so there is no private source of chance. On QoreChain the usual fallbacks are empty: <code>blockhash</code> returns 0 and <code>prevrandao</code> never changes, so a contract that reads them gets the same number every time.</p>
+      <p>Qtum'd mixes three things. A drand round, which the contract checks against drand's public key, so nobody can choose it. A value from each provider's hash list, fixed long before the round, so the result stays safe even after a quantum computer could forge drand's signature. And an ML-DSA-87 signature on each provider's list, checked by QoreChain's <code>pqcVerify</code>, so nobody can swap a provider's list.</p>
+      <p>Anyone can deliver a round, reveal a value or finish a request. A provider that refuses to reveal is shut out for good once the request expires.</p>
+      <p><a href="check.html">Check any result yourself</a></p>
+    </section>
+  </main>
+
+  <footer class="small">
+    QoreChain testnet. Contract <code id="contract"></code>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

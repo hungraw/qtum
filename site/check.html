@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Check a result</title>
+  <meta name="description" content="Recompute a Qtum'd result in your browser from QoreChain and drand.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400&family=Instrument+Serif&family=Newsreader:opsz@6..72&family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">{ "imports": { "viem": "https://esm.sh/viem@2.57.18" } }</script>
+</head>
+<body>
+  <div class="page-head">
+    <p class="small"><a href="./">Qtum'd</a></p>
+    <h1 class="page-title">Check a result</h1>
+  </div>
+
+  <main>
+    <section class="card">
+      <p>Every check on this page runs in your browser. It reads the request from QoreChain testnet, fetches the round from drand directly, and recomputes the result. Nothing comes from our bot.</p>
+      <form class="row" id="form">
+        <label class="label" for="id">Request</label>
+        <input class="input" id="id" inputmode="numeric" autocomplete="off">
+        <button>Check</button>
+      </form>
+    </section>
+
+    <section class="card" id="out" hidden>
+      <ol class="checks" id="checks"></ol>
+    </section>
+  </main>
+
+  <script type="module" src="check.js"></script>
+</body>
+</html>
