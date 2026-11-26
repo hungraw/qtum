@@ -1,0 +1,47 @@
+import { keccak256 } from 'viem';
+
+// A provider's list: v[length] is the secret seed, v[k] = keccak(v[k + 1]), v[0] is the public anchor.
+// The bot keeps every STEP-th value, grouped CHUNK to a stored blob, so any value costs at most STEP hashes.
+export const STEP = 100;
+export const CHUNK = 1000;
+
+export const hashOnce = (v) => keccak256(v);
+
+/** Every STEP-th value from v[0] to v[length]. Built once, offline. */
+export function buildCheckpoints(seed, length) {
+  if (length % STEP !== 0) throw new Error('length must be a multiple of STEP');
+  const points = new Array(length / STEP + 1);
+  let v = seed;
+  for (let k = length; k >= 0; k--) {
+    if (k % STEP === 0) points[k / STEP] = v;
+    if (k > 0) v = hashOnce(v);
+  }
+  return points;
+}
+
+/** v[k], from the checkpoint at or above k. `checkpointAt(i)` returns v[i * STEP]. */
+export async function valueAt(k, checkpointAt) {
+  const i = Math.ceil(k / STEP);
+  let v = await checkpointAt(i);
+  for (let j = i * STEP; j > k; j--) v = hashOnce(v);
+  return v;
+}
+
+export const chunkKey = (provider, n) => `chain:${provider.toLowerCase()}:${n}`;
+export const metaKey = (provider) => `meta:${provider.toLowerCase()}`;
+
+/** Reads v[i * STEP] from 32-byte checkpoints stored CHUNK to a KV value. */
+export function kvCheckpoints(kv, provider) {
+  const cache = new Map();
+  return async (i) => {
+    const n = Math.floor(i / CHUNK);
+    if (!cache.has(n)) {
+      const buf = await kv.get(chunkKey(provider, n), 'arrayBuffer');
+      if (!buf) throw new Error(`missing chunk ${n} for ${provider}`);
+      cache.set(n, new Uint8Array(buf));
+    }
+    const at = (i % CHUNK) * 32;
+    const bytes = cache.get(n).subarray(at, at + 32);
+    return `0x${[...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+  };
+}

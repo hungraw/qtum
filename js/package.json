@@ -1,0 +1,24 @@
+{
+  "name": "qtumd",
+  "version": "0.1.0",
+  "description": "Fair random numbers on QoreChain that stay fair after Q-Day",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src"
+  ],
+  "peerDependencies": {
+    "viem": "^2.57.18"
+  },
+  "devDependencies": {
+    "viem": "2.57.18"
+  },
+  "scripts": {
+    "test": "node --test test/index.test.js",
+    "test:live": "node --test test/live.test.js"
+  }
+}

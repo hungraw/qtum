@@ -46,5 +46,23 @@
       "0xeaE3DE7609f6E4b3131d2a3a877b091227d1125F"
     ],
     "transferToOtherAddress": "refused at broadcast: the window does not list 0x...dEaD as an allowed recipient"
+  },
+  "bot": {
+    "note": "Worker run locally against testnet; it alone delivered, revealed and fulfilled. Re-checked with js checkResult.",
+    "roll": {
+      "id": 3,
+      "request": "0x9968255bfdf1ecc3fc03fe14d4ced8d184bdd714915b19241180001349297e2d",
+      "result": "0xdb0689956bf8ef3c5ee27c3d12f18e0f257d2ccfc3243a3c15e549d1b13671c6"
+    },
+    "cronWithCallback": {
+      "id": 4,
+      "request": "0xa421f3c93289803d910f3693e0f834d0998b1bc84425862c1d578185c2e9df42",
+      "result": "0x6f41858f85797b8c4172546dd972959de2b22e9722a775cf683e132b81ff0a91",
+      "coinFlipHeads": false
+    },
+    "anchors": {
+      "0x3384dEb6de3F86eAE7da63fab5C2F712051882A3": "0x994dc0b3503503e95afef614cc3ba5f4d81cb827b030a2bd6444c00c678042d1",
+      "0x066501a147bF2C161B2B957d1201BAFf8e34caF9": "0xb4713b612004ee5df4d88c356fd2e4941153d37e9afba8fc663a0ac497cae725"
+    }
   }
 }
