@@ -1,0 +1,50 @@
+{
+  "qtumd": "0x092f9764244b70231f78F1daDE1bbfF81b2EDd8C",
+  "provider": "0x3384dEb6de3F86eAE7da63fab5C2F712051882A3",
+  "txs": {
+    "setAnchor": {
+      "hash": "0xf556cbf4f80a8e35caeee79549d97298553d47cc5ab1fd3de9e994f8623beb9c",
+      "gas": "246755"
+    },
+    "request": {
+      "hash": "0x44ce32902eddb4c38c4b910bb045b9eedfd28aac9cc76c3011393f1ce7154890",
+      "gas": "135904"
+    },
+    "deliverRound": {
+      "hash": "0x5c1cbc59d8a1b9aac3ee8fbc4586bc8e9ffd4ea693dc55daa5c761db45298b96",
+      "gas": "203109"
+    },
+    "reveal": {
+      "hash": "0x504314a49d998a45a7e8e74dda7bf3ed2f0de3c8eb55f0d38ddd079c6f799130",
+      "gas": "57088"
+    },
+    "fulfil": {
+      "hash": "0xa79e3abf7fb1e8cdac27a9c35f0e051a2ccbd7c8fdfc18beac26c123814f3067",
+      "gas": "135097"
+    }
+  },
+  "refusals": {
+    "tampered anchor signature": "BadSignature",
+    "replayed anchor signature": "BadSignature",
+    "anchor change while request waits": "HasPendingRequests",
+    "stamp for the wrong round": "BadSignature",
+    "wrong reveal": "BadReveal"
+  },
+  "id": "2",
+  "round": "22732768",
+  "result": "0x2cf7a76e8117895de4ecbd09acdbe24c790739b4e526a8ae4c02bdfc7fc4161a",
+  "resultMatchesOffChain": true,
+  "status": 2,
+  "coinFlip": {
+    "settled": true,
+    "heads": true
+  },
+  "window": {
+    "tx": "EF5C097634D25349BA793300344793CFE71BB2479EA133B1945230A65DB908AA",
+    "allowedTargets": [
+      "0x092f9764244b70231f78F1daDE1bbfF81b2EDd8C",
+      "0xeaE3DE7609f6E4b3131d2a3a877b091227d1125F"
+    ],
+    "transferToOtherAddress": "refused at broadcast: the window does not list 0x...dEaD as an allowed recipient"
+  }
+}
