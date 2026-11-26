@@ -64,5 +64,13 @@
       "0x3384dEb6de3F86eAE7da63fab5C2F712051882A3": "0x994dc0b3503503e95afef614cc3ba5f4d81cb827b030a2bd6444c00c678042d1",
       "0x066501a147bF2C161B2B957d1201BAFf8e34caF9": "0xb4713b612004ee5df4d88c356fd2e4941153d37e9afba8fc663a0ac497cae725"
     }
+  },
+  "expiry": {
+    "note": "Request 1 was never revealed (provider list lost before reveal). After 1200 rounds anyone may expire it: fee refunded to the requester, withholding provider marked dead.",
+    "id": 1,
+    "tx": "0xd64358813b19cd4596331475ff849a241cb8b0dc162e6589054552ed529e685d",
+    "requestStatus": "Expired",
+    "provider": "0xE6f003D5c30A4Bf3DF6693e61f3cDE5C6Cd8b662",
+    "providerDead": true
   }
 }
