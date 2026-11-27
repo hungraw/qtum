@@ -1,6 +1,6 @@
 // Creates the bot's own account, funds it from the test account and registers its ML-DSA-87 key.
 // The mnemonic is saved to ../../bot-account.env (outside the repo) before anything is sent.
-// Usage: node script/setup-bot.mjs [qor to fund]
+// Usage: node script/setup-bot.mjs [qor to fund] [wrangler env]. With an env, files are named after it.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { shake256 } from '@noble/hashes/sha3';
 import { ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
@@ -8,7 +8,8 @@ import { bytesToHex } from 'viem';
 import { generateMnemonic, deriveUnifiedAccount, msg, buildRegisterPqcKeyMsg, signProofOfPossession, fetchPqcStatus } from '@qorechain/sdk';
 import { loadAccount, sendCosmos, REST, CHAIN_ID } from '../../contracts/script/account.mjs';
 
-const file = new URL('../../../bot-account.env', import.meta.url);
+const env = process.argv[3];
+const file = new URL(`../../../${env ? `${env}-` : ''}bot-account.env`, import.meta.url);
 if (!existsSync(file)) writeFileSync(file, `MNEMONIC="${generateMnemonic()}"\n`, { mode: 0o600 });
 const mnemonic = readFileSync(file, 'utf8').match(/MNEMONIC="(.+)"/)[1];
 const bot = await deriveUnifiedAccount(mnemonic);
@@ -33,5 +34,5 @@ if (!(await fetchPqcStatus({ rest: REST, address: bot.cosmos })).registered) {
   console.log('register', await sendCosmos(bot, [register], { signMode: 'classical', gas: 400000 }));
 }
 
-writeFileSync(new URL('../.dev.vars', import.meta.url), `BOT_PRIVATE_KEY=${bot.privateKey}\nBOT_PQC_SEED=${bytesToHex(seed)}\n`, { mode: 0o600 });
+writeFileSync(new URL(`../.dev.vars${env ? `.${env}` : ''}`, import.meta.url), `BOT_PRIVATE_KEY=${bot.privateKey}\nBOT_PQC_SEED=${bytesToHex(seed)}\n`, { mode: 0o600 });
 console.log(`wrangler.toml vars: BOT = "${bot.evm}", BOT_COSMOS = "${bot.cosmos}"`);

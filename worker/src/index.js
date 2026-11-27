@@ -134,7 +134,8 @@ export class Bot extends DurableObject {
       txs.push(...(await this.reveals(p, want)));
     }
 
-    const ready = pending.filter((r) => Number(r.round) <= upcoming);
+    // A reveal-only bot runs a provider somewhere else and leaves rounds and fulfils to anyone.
+    const ready = this.env.REVEAL_ONLY ? [] : pending.filter((r) => Number(r.round) <= upcoming);
     for (const round of new Set(ready.map((r) => r.round))) {
       const signature = await waitForRound(round);
       if (!signature) continue;
@@ -267,7 +268,7 @@ export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' } });
-    if (pathname === '/roll' && request.method === 'POST') {
+    if (pathname === '/roll' && request.method === 'POST' && !env.REVEAL_ONLY) {
       const body = await request.json().catch(() => ({}));
       const tag = /^0x[0-9a-fA-F]{64}$/.test(body.tag ?? '') ? body.tag : ZERO;
       const visitor = request.headers.get('CF-Connecting-IP') ?? 'local';

@@ -33,6 +33,7 @@ cd signer && cargo build --release --target wasm32-unknown-unknown && cp target/
 ## Tools
 - `node script/lag.mjs <csv>` logs how far each block's timestamp is behind real time. Rows with a slow round trip or skipped block numbers are the RPC node lagging, not the chain.
 - `node script/roll-timing.mjs [rolls] [bot url]` times demo rolls the way the site does them.
+- `node script/reveal-timing.mjs [requests]` sends requests from the test account, not through the bot, and prints how long before each deadline the reveals landed.
 - `node script/usage.mjs [hours]` prints Cloudflare usage against the free daily limits, using the wrangler login. Under 24 hours it also scales the figures up to a day.
 
 ## Providers
@@ -44,6 +45,18 @@ Upload a provider's file to the bot's store:
 
 ```bash
 npx wrangler kv bulk put --binding CHAINS ../../providers/<address>/kv.json
+```
+
+## Provider 2 on a second account
+`[env.reveal]` in `wrangler.toml` is a second bot, `qtumd-reveal`, that only reveals for provider 2 (`REVEAL_ONLY`: no rounds, fulfils or `/roll`). It has its own chain account (`node script/setup-bot.mjs 20 reveal`, which writes `.dev.vars.reveal`) and runs on a second Cloudflare account, so one account going down cannot stop both providers. The second login is kept apart from the first:
+
+```bash
+export XDG_CONFIG_HOME=~/.config/wrangler-account2
+npx wrangler login
+npx wrangler kv namespace create CHAINS --env reveal
+npx wrangler kv bulk put --env reveal --binding CHAINS ../../providers/0x3384dEb6de3F86eAE7da63fab5C2F712051882A3/kv.json
+npx wrangler secret bulk --env reveal .dev.vars.reveal
+npx wrangler deploy --env reveal
 ```
 
 ## Run locally

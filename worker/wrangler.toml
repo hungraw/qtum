@@ -12,7 +12,7 @@ crons = ["* * * * *"]
 RPC_URL = "https://evm-testnet.qore.host"
 REST_URL = "https://api-testnet.qore.host"
 QTUMD = "0xCF3C7f01F1208ac3187045e99278799ddA0db7B4"
-PROVIDERS = "0x3384dEb6de3F86eAE7da63fab5C2F712051882A3,0x066501a147bF2C161B2B957d1201BAFf8e34caF9"
+PROVIDERS = "0x066501a147bF2C161B2B957d1201BAFf8e34caF9"
 BOT = "0x73eB23E8F18143691F60F0fF2f3edF85CA5463A2"
 BOT_COSMOS = "qor1w04j8683s9pkj8mq7rlj70klsh99gcazleuk7j"
 DAILY_ROLLS = "300"
@@ -29,3 +29,28 @@ new_sqlite_classes = ["Bot"]
 [[kv_namespaces]]
 binding = "CHAINS"
 id = "910ebeae9f124a289fb644009226dc39"
+
+# A second bot that only reveals for provider 2, on a second Cloudflare account, so one account going down
+# cannot stop both providers. Deploy with `--env reveal`.
+[env.reveal]
+name = "qtumd-reveal"
+workers_dev = true
+preview_urls = false
+
+[env.reveal.vars]
+RPC_URL = "https://evm-testnet.qore.host"
+REST_URL = "https://api-testnet.qore.host"
+QTUMD = "0xCF3C7f01F1208ac3187045e99278799ddA0db7B4"
+PROVIDERS = "0x3384dEb6de3F86eAE7da63fab5C2F712051882A3"
+BOT = "0x12894825457E645A74B7baDe4d3E4ca97661C97f"
+BOT_COSMOS = "qor1z2y5sf290ej95a9hht0y60jv49mxrjtl2df9mv"
+REVEAL_ONLY = "true"
+DAILY_ROLLS = "0"
+
+[[env.reveal.durable_objects.bindings]]
+name = "BOT_DO"
+class_name = "Bot"
+
+[[env.reveal.kv_namespaces]]
+binding = "CHAINS"
+id = "set-after-creating-on-account-2"
