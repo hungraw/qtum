@@ -89,7 +89,7 @@ async function run(tag, strip, status) {
   const round = Number(body.round);
   const link = `check.html?id=${id}&tx=${body.hash}`;
 
-  for (const started = Date.now(); Date.now() - started < 180_000; await sleep(1500)) {
+  for (const started = Date.now(); Date.now() - started < 180_000; await sleep(500)) {
     const r = await read('getRequest', [id]);
     if (r.status === Status.Fulfilled) {
       show(4);
@@ -107,7 +107,7 @@ async function run(tag, strip, status) {
     show(2);
     status.textContent = 'Round delivered and checked. Waiting for the providers.';
   }
-  status.innerHTML = `Still waiting. The bot retries every minute. <a href="${link}">Follow request ${id}</a>`;
+  status.innerHTML = `Still waiting. The bot tries again every round. <a href="${link}">Follow request ${id}</a>`;
   return null;
 }
 

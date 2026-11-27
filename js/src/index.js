@@ -67,18 +67,13 @@ export async function request({ walletClient, publicClient, qtumd = TESTNET_QTUM
   return { id: event.args.id, round: event.args.round, hash };
 }
 
-/** Asks a Qtum'd bot to deliver now instead of at its next scheduled run. */
-export async function wake(botUrl) {
-  await fetch(`${botUrl}/wake`, { method: 'POST' }).catch(() => {});
-}
-
 export async function waitForResult({ publicClient, qtumd = TESTNET_QTUMD, id, timeoutMs = 120_000 }) {
   const end = Date.now() + timeoutMs;
   while (Date.now() < end) {
     const [status, result] = await publicClient.readContract({ address: qtumd, abi, functionName: 'resultOf', args: [id] });
     if (status === Status.Fulfilled) return result;
     if (status === Status.Expired) throw new Error(`request ${id} expired`);
-    await new Promise((r) => setTimeout(r, 1500));
+    await new Promise((r) => setTimeout(r, 500));
   }
   throw new Error(`request ${id} not fulfilled in time`);
 }

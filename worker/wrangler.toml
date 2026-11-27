@@ -2,20 +2,28 @@ name = "qtumd-bot"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 
+# Only a safety net: the bot's Durable Object keeps its own schedule, one tick per drand round.
 [triggers]
 crons = ["* * * * *"]
 
 [vars]
 RPC_URL = "https://evm-testnet.qore.host"
+REST_URL = "https://api-testnet.qore.host"
 QTUMD = "0x092f9764244b70231f78F1daDE1bbfF81b2EDd8C"
 PROVIDERS = "0x3384dEb6de3F86eAE7da63fab5C2F712051882A3,0x066501a147bF2C161B2B957d1201BAFf8e34caF9"
+BOT = "0x73eB23E8F18143691F60F0fF2f3edF85CA5463A2"
+BOT_COSMOS = "qor1w04j8683s9pkj8mq7rlj70klsh99gcazleuk7j"
 DAILY_ROLLS = "300"
 
-# Real ids are filled in when the namespaces are created with `wrangler kv namespace create`.
+[[durable_objects.bindings]]
+name = "BOT_DO"
+class_name = "Bot"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Bot"]
+
+# The real id is filled in when the namespace is created with `wrangler kv namespace create CHAINS`.
 [[kv_namespaces]]
 binding = "CHAINS"
 id = "local-chains"
-
-[[kv_namespaces]]
-binding = "STATE"
-id = "local-state"

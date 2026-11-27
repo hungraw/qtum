@@ -6,11 +6,14 @@
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
+    "@qorechain/sdk": "0.14.0",
+    "cosmjs-types": "0.11.0",
     "viem": "2.57.18"
   },
   "devDependencies": {
+    "@noble/curves": "1.9.1",
+    "@noble/hashes": "1.8.0",
     "@noble/post-quantum": "0.7.1",
-    "@qorechain/sdk": "0.14.0",
     "wrangler": "4.160.1"
   }
 }

@@ -19,12 +19,15 @@ export function buildCheckpoints(seed, length) {
   return points;
 }
 
-/** v[k], from the checkpoint at or above k. `checkpointAt(i)` returns v[i * STEP]. */
-export async function valueAt(k, checkpointAt) {
-  const i = Math.ceil(k / STEP);
-  let v = await checkpointAt(i);
-  for (let j = i * STEP; j > k; j--) v = hashOnce(v);
+const hashLoop = (v, times) => {
+  for (let i = 0; i < times; i++) v = hashOnce(v);
   return v;
+};
+
+/** v[k], from the checkpoint at or above k. `checkpointAt(i)` returns v[i * STEP]. */
+export async function valueAt(k, checkpointAt, hashTimes = hashLoop) {
+  const i = Math.ceil(k / STEP);
+  return hashTimes(await checkpointAt(i), i * STEP - k);
 }
 
 export const chunkKey = (provider, n) => `chain:${provider.toLowerCase()}:${n}`;
