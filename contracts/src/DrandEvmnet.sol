@@ -17,6 +17,11 @@ library DrandEvmnet {
         return uint64((timestamp - GENESIS) / PERIOD + 1);
     }
 
+    /// When drand schedules `round`. It is published a little later.
+    function roundTime(uint64 round) internal pure returns (uint256) {
+        return GENESIS + (uint256(round) - 1) * PERIOD;
+    }
+
     /// Returns false for any input that is not drand's signature for `round`.
     function verify(uint64 round, bytes memory signature) internal view returns (bool) {
         if (signature.length != 64) return false;

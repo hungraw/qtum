@@ -1,14 +1,19 @@
 {
   "chainId": 9800,
   "fee": "50000000000000000",
+  "admin": "0xE6f003D5c30A4Bf3DF6693e61f3cDE5C6Cd8b662",
+  "defaults": [
+    "0x066501a147bF2C161B2B957d1201BAFf8e34caF9",
+    "0x3384dEb6de3F86eAE7da63fab5C2F712051882A3"
+  ],
   "qtumd": {
-    "address": "0x092f9764244b70231f78F1daDE1bbfF81b2EDd8C",
-    "tx": "0x59647762abd5f6ba5d3d2915f7fb6dc6dc8e9cae494a2c37a43d86bb0d09eec8",
-    "block": 10804506
+    "address": "0xCF3C7f01F1208ac3187045e99278799ddA0db7B4",
+    "tx": "0xa811dfa2fc64d11cb0485f0002655cbc9865df5aaa35c29cc209d58a44acd004",
+    "block": 10839064
   },
   "coinFlip": {
-    "address": "0xeaE3DE7609f6E4b3131d2a3a877b091227d1125F",
-    "tx": "0xf2448f51f93c29e1c45111f7d2a21de99427e47bc6b3a3fbd1315930db33a2fb",
-    "block": 10804508
+    "address": "0x0c5bdF0aD4Bb8D65A2A8eFeD4c156B6954F71436",
+    "tx": "0x0f06a58cef8cba9abc61642382aa657beaba1f28d17ff01ea124b5cae7d564cd",
+    "block": 10839066
   }
 }

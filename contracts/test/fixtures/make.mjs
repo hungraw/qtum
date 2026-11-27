@@ -57,11 +57,14 @@ const providers = PROVIDERS.map((address, i) => {
 // Result of request 1 on the newest round, using each provider's first reveal.
 // keccak256(abi.encode(bytes32 randomness, bytes32[] values, uint256 id))
 const target = rounds[rounds.length - 1];
+const resultFor = (values) =>
+  hex(keccak_256(concatBytes(hexToBytes(target.randomness.slice(2)), word(0x60), word(1), word(values.length), ...values)));
 const values = providers.map((p) => hexToBytes(p.first[1].slice(2)));
-const encoded = concatBytes(hexToBytes(target.randomness.slice(2)), word(0x60), word(1), word(values.length), ...values);
+// The same request when the second provider reveals too late: its value counts as zero.
+const secondLate = [values[0], new Uint8Array(32)];
 
 writeFileSync(
   new URL('./fixtures.json', import.meta.url),
-  JSON.stringify({ chainId: Number(CHAIN_ID), qtumd: QTUMD, rounds, providers, expected: { id: 1, round: target.round, result: hex(keccak_256(encoded)) } }, null, 2) + '\n',
+  JSON.stringify({ chainId: Number(CHAIN_ID), qtumd: QTUMD, rounds, providers, expected: { id: 1, round: target.round, result: resultFor(values), resultSecondLate: resultFor(secondLate) } }, null, 2) + '\n',
 );
 console.log('fixtures.json written');

@@ -1,5 +1,5 @@
-import { sha256 } from 'viem';
-import { BOT, publicClient, qtumd, abi, Status, roundTime, DRAND, short, listTag, cleanNames } from './chain.js';
+import { sha256, parseEventLogs } from 'viem';
+import { BOT, publicClient, qtumd, abi, Status, roundTime, readInputs, computeResult, DRAND, short, listTag, cleanNames } from './chain.js';
 
 const $ = (id) => document.getElementById(id);
 const read = (functionName, args) => publicClient.readContract({ address: qtumd, abi, functionName, args });
@@ -71,10 +71,11 @@ async function pollRounds() {
 pollRounds();
 setInterval(pollRounds, 1000);
 
-// One request through the bot, with the steps shown as it goes.
-const STEPS = ['Requested', 'Round out', 'Providers revealed', 'Done'];
+// One request through the bot, with the steps shown as it goes. The number is worked out here from public data as
+// soon as the round is out (`shown`), then checked against what the contract writes.
+const STEPS = ['Requested', 'Round out', 'Number worked out', 'On chain'];
 
-async function run(tag, strip, status) {
+async function run(tag, strip, status, shown) {
   strip.hidden = false;
   strip.innerHTML = STEPS.map((s) => `<li>${s}</li>`).join('');
   const show = (n) => [...strip.children].forEach((li, i) => (li.className = i < n ? 'done' : i === n ? 'now' : ''));
@@ -85,27 +86,39 @@ async function run(tag, strip, status) {
   const res = await fetch(`${BOT}/roll`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tag }) });
   const body = await res.json().catch(() => ({ error: 'the bot did not answer' }));
   if (!res.ok) throw new Error(body.error);
-  const id = BigInt(body.id);
-  const round = Number(body.round);
+  const receipt = await publicClient.waitForTransactionReceipt({ hash: body.hash, pollingInterval: 300 });
+  const [event] = parseEventLogs({ abi, logs: receipt.logs, eventName: 'Requested' });
+  if (!event) throw new Error('the request failed');
+  const { id, round } = event.args;
   const link = `check.html?id=${id}&tx=${body.hash}`;
 
-  for (const started = Date.now(); Date.now() - started < 180_000; await sleep(500)) {
-    const r = await read('getRequest', [id]);
-    if (r.status === Status.Fulfilled) {
-      show(4);
-      status.innerHTML = `Request ${id}. <a href="${link}">Check it yourself</a>`;
-      return { id, hash: body.hash, result: r.result, link };
-    }
-    if (r.status === Status.Expired) throw new Error(`request ${id} expired`);
-    const stamped = (await read('drandRandomness', [r.round])) !== `0x${'00'.repeat(32)}`;
-    if (!stamped) {
-      const wait = Math.max(0, Math.ceil(roundTime(round) - Date.now() / 1000));
+  // The chain part is read while waiting, so only drand is left once the round is out.
+  let inputs = null;
+  let own = null;
+  for (const started = Date.now(); Date.now() - started < 180_000; await sleep(own ? 500 : 150)) {
+    const wait = Math.ceil(roundTime(round) - Date.now() / 1000);
+    if (wait > 0) {
       show(1);
-      status.textContent = wait > 0 ? `Waiting for drand round ${round.toLocaleString('en')}, out in ${wait} s.` : `Round ${round.toLocaleString('en')} is out. Delivering it.`;
+      status.textContent = `Waiting for drand round ${round.toLocaleString('en')}, out in ${wait} s.`;
+      inputs ??= await readInputs({ publicClient, qtumd, id });
       continue;
     }
-    show(2);
-    status.textContent = 'Round delivered and checked. Waiting for the providers.';
+    if (!own) {
+      own = await computeResult({ publicClient, qtumd, id, inputs: inputs ?? undefined });
+      if (own) {
+        shown(own.result);
+        show(3);
+        status.textContent = 'Worked out from drand and the providers. Waiting for the contract to write it.';
+      }
+      continue;
+    }
+    const [state, result] = await read('resultOf', [id]);
+    if (state === Status.Fulfilled) {
+      show(4);
+      if (result !== own.result) shown(result);
+      status.innerHTML = result === own.result ? `Request ${id}, confirmed on chain. <a href="${link}">Check it yourself</a>` : `Request ${id}: the contract wrote a different number. <a href="${link}">See why</a>`;
+      return { id, hash: body.hash, result, link };
+    }
   }
   status.innerHTML = `Still waiting. The bot tries again every round. <a href="${link}">Follow request ${id}</a>`;
   return null;
@@ -121,8 +134,8 @@ $('roll').onclick = async () => {
   button.disabled = true;
   $('number').textContent = '…';
   try {
-    const out = await run(undefined, $('strip'), $('roll-status'));
-    $('number').textContent = out ? String((BigInt(out.result) % 100n) + 1n) : '–';
+    const out = await run(undefined, $('strip'), $('roll-status'), (result) => ($('number').textContent = String((BigInt(result) % 100n) + 1n)));
+    if (!out && $('number').textContent === '…') $('number').textContent = '–';
   } catch (e) {
     $('number').textContent = '–';
     fail($('roll-status'), e);
@@ -143,12 +156,11 @@ $('pick').onclick = async () => {
   button.disabled = true;
   $('pick-result').hidden = true;
   try {
-    const out = await run(listTag(list), $('pick-strip'), $('pick-status'));
-    if (out) {
-      $('winner').textContent = list[Number(BigInt(out.result) % BigInt(list.length))];
-      $('pick-link').href = `${out.link}#${encodeURIComponent(list.join('\n'))}`;
+    const out = await run(listTag(list), $('pick-strip'), $('pick-status'), (result) => {
+      $('winner').textContent = list[Number(BigInt(result) % BigInt(list.length))];
       $('pick-result').hidden = false;
-    }
+    });
+    if (out) $('pick-link').href = `${out.link}#${encodeURIComponent(list.join('\n'))}`;
   } catch (e) {
     fail($('pick-status'), e);
   }

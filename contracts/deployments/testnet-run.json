@@ -1,76 +1,80 @@
 {
-  "qtumd": "0x092f9764244b70231f78F1daDE1bbfF81b2EDd8C",
+  "qtumd": "0xCF3C7f01F1208ac3187045e99278799ddA0db7B4",
   "provider": "0x3384dEb6de3F86eAE7da63fab5C2F712051882A3",
   "txs": {
     "setAnchor": {
-      "hash": "0xf556cbf4f80a8e35caeee79549d97298553d47cc5ab1fd3de9e994f8623beb9c",
-      "gas": "246755"
+      "hash": "0x40699891ba68e3a015f0f72eac178f3048dae474e111bc79eaf3d9454e9987a9",
+      "gas": "246518",
+      "block": 10839105
     },
-    "request": {
-      "hash": "0x44ce32902eddb4c38c4b910bb045b9eedfd28aac9cc76c3011393f1ce7154890",
-      "gas": "135904"
+    "in time: request": {
+      "hash": "0xeeccbb2a58f6919cf0b059ae5bfceb0999569ed05b56b4eddf55486fcec67ec0",
+      "gas": "143308",
+      "block": 10839107
     },
-    "deliverRound": {
-      "hash": "0x5c1cbc59d8a1b9aac3ee8fbc4586bc8e9ffd4ea693dc55daa5c761db45298b96",
-      "gas": "203109"
+    "in time: reveal": {
+      "hash": "0x79715a95f91f7da56bcd5a00e123d4c01e3daa4251b1964fd518ac887ae35bca",
+      "gas": "79387",
+      "block": 10839107
     },
-    "reveal": {
-      "hash": "0x504314a49d998a45a7e8e74dda7bf3ed2f0de3c8eb55f0d38ddd079c6f799130",
-      "gas": "57088"
+    "in time: deliverRound": {
+      "hash": "0xbeb3c4982cda2a5f7f7358bf064a6f5d738fd8b094ae6b5fe78fa2788aa18f2f",
+      "gas": "205257",
+      "block": 10839115
     },
-    "fulfil": {
-      "hash": "0xa79e3abf7fb1e8cdac27a9c35f0e051a2ccbd7c8fdfc18beac26c123814f3067",
-      "gas": "135097"
+    "in time: fulfil": {
+      "hash": "0xa44abf148b8288c56636809633a2100a3960f5ed08d205aad1917a9660f2b120",
+      "gas": "100000",
+      "block": 10839117
+    },
+    "late: request": {
+      "hash": "0x864145fbe39b490ffd2cfa37e7e62fcb170787867fc954c592224aaa00af33fb",
+      "gas": "126208",
+      "block": 10839119
+    },
+    "late: reveal": {
+      "hash": "0x63afde48096410ad92f20f396e7e069e40de49c8a008158284e2f903c23d47d1",
+      "gas": "79387",
+      "block": 10839125
+    },
+    "late: deliverRound": {
+      "hash": "0xe4bcefa2266019333f5d011b1196646f4a9027bb5ce52d275805aeb9c9aa8bab",
+      "gas": "205064",
+      "block": 10839128
+    },
+    "late: fulfil": {
+      "hash": "0xecbde1f24013b3af7a11a3fbaf5636d8d1619baca7879311ad1ff5670cfe9e64",
+      "gas": "100000",
+      "block": 10839130
     }
   },
   "refusals": {
     "tampered anchor signature": "BadSignature",
     "replayed anchor signature": "BadSignature",
-    "anchor change while request waits": "HasPendingRequests",
-    "stamp for the wrong round": "BadSignature",
-    "wrong reveal": "BadReveal"
+    "in time: stamp for the wrong round": "BadSignature",
+    "anchor change while a request waits": "HasPendingRequests",
+    "late: stamp for the wrong round": "BadSignature"
   },
-  "id": "2",
-  "round": "22732768",
-  "result": "0x2cf7a76e8117895de4ecbd09acdbe24c790739b4e526a8ae4c02bdfc7fc4161a",
-  "resultMatchesOffChain": true,
-  "status": 2,
-  "coinFlip": {
-    "settled": true,
-    "heads": true
-  },
-  "window": {
-    "tx": "EF5C097634D25349BA793300344793CFE71BB2479EA133B1945230A65DB908AA",
-    "allowedTargets": [
-      "0x092f9764244b70231f78F1daDE1bbfF81b2EDd8C",
-      "0xeaE3DE7609f6E4b3131d2a3a877b091227d1125F"
-    ],
-    "transferToOtherAddress": "refused at broadcast: the window does not list 0x...dEaD as an allowed recipient"
-  },
-  "bot": {
-    "note": "Worker run locally against testnet; it alone delivered, revealed and fulfilled. Re-checked with js checkResult.",
-    "roll": {
-      "id": 3,
-      "request": "0x9968255bfdf1ecc3fc03fe14d4ced8d184bdd714915b19241180001349297e2d",
-      "result": "0xdb0689956bf8ef3c5ee27c3d12f18e0f257d2ccfc3243a3c15e549d1b13671c6"
+  "runs": {
+    "inTime": {
+      "id": "1",
+      "round": "22749122",
+      "requestStamp": 1795768429,
+      "revealStamp": 1795768429,
+      "deadline": 1795768433,
+      "counted": 1,
+      "result": "0x218f148208087f3698f95264b0c106b7ba8130b32c35a468ea42d5ccb80825cd",
+      "matchesOffChain": true
     },
-    "cronWithCallback": {
-      "id": 4,
-      "request": "0xa421f3c93289803d910f3693e0f834d0998b1bc84425862c1d578185c2e9df42",
-      "result": "0x6f41858f85797b8c4172546dd972959de2b22e9722a775cf683e132b81ff0a91",
-      "coinFlipHeads": false
-    },
-    "anchors": {
-      "0x3384dEb6de3F86eAE7da63fab5C2F712051882A3": "0x994dc0b3503503e95afef614cc3ba5f4d81cb827b030a2bd6444c00c678042d1",
-      "0x066501a147bF2C161B2B957d1201BAFf8e34caF9": "0xb4713b612004ee5df4d88c356fd2e4941153d37e9afba8fc663a0ac497cae725"
+    "late": {
+      "id": "2",
+      "round": "22749128",
+      "requestStamp": 1795768447,
+      "revealStamp": 1795768455,
+      "deadline": 1795768451,
+      "counted": 0,
+      "result": "0x210639332f3e4f82a28b1d5c95345e961b39e12c47da81820b81161ece1d2518",
+      "matchesOffChain": true
     }
-  },
-  "expiry": {
-    "note": "Request 1 was never revealed (provider list lost before reveal). After 1200 rounds anyone may expire it: fee refunded to the requester, withholding provider marked dead.",
-    "id": 1,
-    "tx": "0xd64358813b19cd4596331475ff849a241cb8b0dc162e6589054552ed529e685d",
-    "requestStatus": "Expired",
-    "provider": "0xE6f003D5c30A4Bf3DF6693e61f3cDE5C6Cd8b662",
-    "providerDead": true
   }
 }

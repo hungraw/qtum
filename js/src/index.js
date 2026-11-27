@@ -6,26 +6,28 @@ export const abi = parseAbi([
   'function fee() view returns (uint256)',
   'function requestCount() view returns (uint256)',
   'function currentRound() view returns (uint64)',
-  'function providers(address) view returns (bytes32 head, uint64 revealed, uint64 bound, uint64 nonce, bool dead)',
+  'function providers(address) view returns (bytes32 head, uint64 revealed, uint64 bound, uint64 nonce)',
   'function revealedValue(address, uint64) view returns (bytes32)',
+  'function revealedAt(address, uint64) view returns (uint64)',
+  'function getDefaults() view returns (address[])',
   'function drandRandomness(uint64) view returns (bytes32)',
   'function owed(address) view returns (uint256)',
-  'function EXPIRY() view returns (uint64)',
   'function anchorMessage(address provider, bytes32 anchor, uint64 nonce) view returns (bytes)',
   'function resultOf(uint256 id) view returns (uint8 status, bytes32 result)',
   'function getRequest(uint256 id) view returns (Request)',
-  'function request(address[] chosen, uint32 callbackGas, bytes32 tag) payable returns (uint256 id)',
+  'function request(uint32 callbackGas, bytes32 tag) payable returns (uint256 id)',
+  'function requestWith(address[] chosen, uint32 callbackGas, bytes32 tag) payable returns (uint256 id)',
   'function setAnchor(address provider, bytes32 anchor, bytes signature)',
   'function reveal(address provider, bytes32 value)',
   'function deliverRound(uint64 round, bytes signature)',
   'function fulfil(uint256 id)',
-  'function expire(uint256 id)',
   'function withdraw()',
   'event Requested(uint256 indexed id, address indexed requester, uint64 round, bytes32 tag)',
-  'event Fulfilled(uint256 indexed id, bytes32 result, bool callbackOk)',
+  'event Fulfilled(uint256 indexed id, bytes32 result, uint256 counted, bool callbackOk)',
 ]);
 
-export const Status = { None: 0, Pending: 1, Fulfilled: 2, Expired: 3 };
+export const Status = { None: 0, Pending: 1, Fulfilled: 2 };
+const ZERO = `0x${'00'.repeat(32)}`;
 
 export const testnet = defineChain({
   id: 9800,
@@ -34,7 +36,7 @@ export const testnet = defineChain({
   rpcUrls: { default: { http: ['https://evm-testnet.qore.host'] } },
 });
 
-export const TESTNET_QTUMD = '0x092f9764244b70231f78F1daDE1bbfF81b2EDd8C';
+export const TESTNET_QTUMD = '0xCF3C7f01F1208ac3187045e99278799ddA0db7B4';
 
 export const DRAND = {
   url: 'https://api.drand.sh/v2/beacons/evmnet',
@@ -46,6 +48,9 @@ export const DRAND = {
 
 export const roundAt = (unixSeconds) => Math.floor((unixSeconds - DRAND.genesis) / DRAND.period) + 1;
 export const roundTime = (round) => DRAND.genesis + (Number(round) - 1) * DRAND.period;
+// Same rule as the contract: a reveal counts if its block is stamped at least LAG_MARGIN seconds before the round.
+export const LAG_MARGIN = 5;
+export const revealDeadline = (round) => roundTime(round) - LAG_MARGIN;
 
 /** drand's stamp for `round` from the first relay that has it, or null if none has it yet. */
 export async function fetchRound(round, urls = DRAND.mirrors) {
@@ -57,15 +62,14 @@ export async function fetchRound(round, urls = DRAND.mirrors) {
   return Promise.any(urls.map(one)).catch(() => null);
 }
 
-/** Sends a request and returns its id and target round. Providers are sorted as the contract requires. */
-export async function request({ walletClient, publicClient, qtumd = TESTNET_QTUMD, providers, callbackGas = 0, tag }) {
-  const chosen = [...providers].sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : 1));
+/** Sends a request and returns its id and target round. Without `providers` it uses the contract's defaults. */
+export async function request({ walletClient, publicClient, qtumd = TESTNET_QTUMD, providers, callbackGas = 0, tag = ZERO }) {
   const fee = await publicClient.readContract({ address: qtumd, abi, functionName: 'fee' });
+  const sorted = providers && [...providers].sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : 1));
   const hash = await walletClient.writeContract({
     address: qtumd,
     abi,
-    functionName: 'request',
-    args: [chosen, callbackGas, tag ?? `0x${'00'.repeat(32)}`],
+    ...(sorted ? { functionName: 'requestWith', args: [sorted, callbackGas, tag] } : { functionName: 'request', args: [callbackGas, tag] }),
     value: fee,
   });
   const receipt = await publicClient.waitForTransactionReceipt({ hash });
@@ -78,26 +82,52 @@ export async function waitForResult({ publicClient, qtumd = TESTNET_QTUMD, id, t
   while (Date.now() < end) {
     const [status, result] = await publicClient.readContract({ address: qtumd, abi, functionName: 'resultOf', args: [id] });
     if (status === Status.Fulfilled) return result;
-    if (status === Status.Expired) throw new Error(`request ${id} expired`);
     await new Promise((r) => setTimeout(r, 500));
   }
   throw new Error(`request ${id} not fulfilled in time`);
 }
 
 /**
- * Recomputes a result from what the contract stored: the drand randomness for the round and each provider's
- * revealed value. Returns the inputs so a page can show them.
+ * The chain part of a request's inputs: its round and each provider's value if its reveal counted (zero if not).
+ * Null until a block is stamped after the reveal deadline, since until then a later block could still add a value.
+ * That happens a couple of seconds before the round itself is out.
  */
-export async function checkResult({ publicClient, qtumd = TESTNET_QTUMD, id }) {
-  const read = (functionName, args) => publicClient.readContract({ address: qtumd, abi, functionName, args });
+export async function readInputs({ publicClient, qtumd = TESTNET_QTUMD, id }) {
+  const block = await publicClient.getBlock();
+  const read = (functionName, args) => publicClient.readContract({ address: qtumd, abi, functionName, args, blockNumber: block.number });
   const r = await read('getRequest', [id]);
-  if (r.status !== Status.Fulfilled) return { fulfilled: false };
-  const randomness = await read('drandRandomness', [r.round]);
-  const values = await Promise.all(r.picks.map((p) => read('revealedValue', [p.provider, p.seq])));
-  const expected = keccak256(
-    encodeAbiParameters([{ type: 'bytes32' }, { type: 'bytes32[]' }, { type: 'uint256' }], [randomness, values, id]),
+  const deadline = BigInt(revealDeadline(r.round));
+  if (r.status === Status.None || block.timestamp <= deadline) return null;
+  const values = await Promise.all(
+    r.picks.map(async (p) => {
+      const [value, at] = await Promise.all([read('revealedValue', [p.provider, p.seq]), read('revealedAt', [p.provider, p.seq])]);
+      return at !== 0n && at <= deadline ? value : ZERO;
+    }),
   );
-  const signature = await fetchRound(r.round);
-  const drandMatches = signature !== null && sha256(signature) === randomness;
-  return { fulfilled: true, matches: expected === r.result && drandMatches, drandMatches, result: r.result, round: r.round, randomness, picks: r.picks, values };
+  return { round: r.round, picks: r.picks, values };
+}
+
+/**
+ * Works out a request's result from public data, without waiting for the contract to write it: drand's signature
+ * for the round and the inputs from `readInputs` (read here if not given). Null until both exist.
+ */
+export async function computeResult({ publicClient, qtumd = TESTNET_QTUMD, id, inputs }) {
+  inputs ??= await readInputs({ publicClient, qtumd, id });
+  if (!inputs) return null;
+  const signature = await fetchRound(inputs.round);
+  if (!signature) return null;
+  const randomness = sha256(signature);
+  const result = keccak256(encodeAbiParameters([{ type: 'bytes32' }, { type: 'bytes32[]' }, { type: 'uint256' }], [randomness, inputs.values, id]));
+  return { ...inputs, result, randomness };
+}
+
+/** Recomputes a fulfilled request's result from public data and compares it, and the drand randomness, with what the contract stored. */
+export async function checkResult({ publicClient, qtumd = TESTNET_QTUMD, id }) {
+  const [status, stored] = await publicClient.readContract({ address: qtumd, abi, functionName: 'resultOf', args: [id] });
+  if (status !== Status.Fulfilled) return { fulfilled: false };
+  const own = await computeResult({ publicClient, qtumd, id });
+  if (!own) throw new Error('drand did not answer; try again');
+  const storedRandomness = await publicClient.readContract({ address: qtumd, abi, functionName: 'drandRandomness', args: [own.round] });
+  const drandMatches = storedRandomness === own.randomness;
+  return { fulfilled: true, ...own, drandMatches, matches: drandMatches && own.result === stored, result: stored };
 }

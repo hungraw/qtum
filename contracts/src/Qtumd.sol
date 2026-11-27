@@ -9,14 +9,14 @@ interface IQtumdConsumer {
     function onRandom(uint256 id, bytes32 result) external;
 }
 
-/// Random numbers mixed from a drand round and the hash-chain reveals of providers the requester picks.
+/// Random numbers mixed from a drand round and the hash-list values of up to four providers.
 /// drand keeps results unpredictable today; one honest provider keeps them unpredictable after Q-Day.
+/// Providers reveal before the round: a value revealed after the deadline is left out, so nobody can hold up a result.
 contract Qtumd {
     enum Status {
         None,
         Pending,
-        Fulfilled,
-        Expired
+        Fulfilled
     }
 
     /// `head` is the provider's last revealed value (or its anchor). The next reveal must hash to it.
@@ -25,7 +25,6 @@ contract Qtumd {
         uint64 revealed;
         uint64 bound;
         uint64 nonce;
-        bool dead;
     }
 
     struct Pick {
@@ -42,29 +41,39 @@ contract Qtumd {
         Pick[] picks;
     }
 
-    /// Block timestamps lag real time by a few seconds, so the target round must be far enough ahead
-    /// that nobody can have seen it when the request lands.
-    uint64 public constant MIN_LEAD = 3;
-    uint64 public constant EXPIRY = 1200;
+    /// Block timestamps run a few seconds behind real time (up to 4.2 s measured). Anything that must happen
+    /// before a round is out happens this many seconds before it by block time.
+    uint64 public constant LAG_MARGIN = 5;
+    /// Seconds providers have to reveal after a request lands, at least.
+    uint64 public constant REVEAL_WINDOW = 2;
     uint256 public constant MAX_PROVIDERS = 4;
     uint32 public constant MAX_CALLBACK_GAS = 500_000;
+    uint256 public constant DEFAULTS_DELAY = 1 days;
 
     uint256 public immutable fee;
+    /// Signs changes to the default providers with its ML-DSA-87 key.
+    address public immutable admin;
     uint256 public requestCount;
 
     mapping(address => Provider) public providers;
     mapping(address => mapping(uint64 => bytes32)) public revealedValue;
+    mapping(address => mapping(uint64 => uint64)) public revealedAt;
     mapping(uint64 => bytes32) public drandRandomness;
     mapping(address => uint256) public owed;
     mapping(uint256 => Request) internal requests;
 
+    address[] internal defaults;
+    address[] internal nextDefaults;
+    uint256 public nextDefaultsAt;
+    uint64 public adminNonce;
+
     event AnchorSet(address indexed provider, bytes32 anchor, uint64 nonce);
     event Revealed(address indexed provider, uint64 seq, bytes32 value);
-    event ProviderFailed(address indexed provider, uint256 indexed id);
     event RoundDelivered(uint64 indexed round, bytes32 randomness);
     event Requested(uint256 indexed id, address indexed requester, uint64 round, bytes32 tag);
-    event Fulfilled(uint256 indexed id, bytes32 result, bool callbackOk);
-    event Expired(uint256 indexed id);
+    event Fulfilled(uint256 indexed id, bytes32 result, uint256 counted, bool callbackOk);
+    event DefaultsProposed(address[] providers, uint256 at);
+    event DefaultsSet(address[] providers);
 
     error WrongFee();
     error BadProviders();
@@ -76,17 +85,24 @@ contract Qtumd {
     error BadReveal();
     error NotPending();
     error RoundNotDelivered();
-    error NotRevealed(address provider);
-    error NotExpired();
+    error TooEarly();
     error NotEnoughGas();
     error TransferFailed();
 
-    constructor(uint256 fee_) {
+    constructor(uint256 fee_, address admin_, address[] memory defaults_) {
+        _checkList(defaults_);
         fee = fee_;
+        admin = admin_;
+        defaults = defaults_;
     }
 
     function currentRound() public view returns (uint64) {
         return DrandEvmnet.roundAt(block.timestamp);
+    }
+
+    /// Reveals in blocks stamped after this do not count for `round`.
+    function revealDeadline(uint64 round) public pure returns (uint256) {
+        return DrandEvmnet.roundTime(round) - LAG_MARGIN;
     }
 
     /// The exact bytes a provider signs with ML-DSA-87 to register or replace its anchor.
@@ -98,7 +114,6 @@ contract Qtumd {
     /// Anyone may submit; the provider's post-quantum signature is the authorisation.
     function setAnchor(address provider, bytes32 anchor, bytes calldata signature) external {
         Provider storage p = providers[provider];
-        if (p.dead) revert ProviderUnavailable(provider);
         if (p.bound > p.revealed) revert HasPendingRequests();
         bytes memory key = QorePQC.keyOf(provider);
         if (key.length == 0) revert NoPostQuantumKey();
@@ -114,6 +129,7 @@ contract Qtumd {
         p.head = value;
         uint64 seq = ++p.revealed;
         revealedValue[provider][seq] = value;
+        revealedAt[provider][seq] = uint64(block.timestamp);
         emit Revealed(provider, seq, value);
     }
 
@@ -125,30 +141,57 @@ contract Qtumd {
         emit RoundDelivered(round, randomness);
     }
 
-    /// `chosen` must be sorted ascending with no repeats. `tag` is logged only, for example the hash of a
-    /// giveaway list, so anyone can see it was fixed before the round.
-    function request(address[] calldata chosen, uint32 callbackGas, bytes32 tag) external payable returns (uint256 id) {
+    /// Uses the default providers. `tag` is logged only, for example the hash of a giveaway list,
+    /// so anyone can see it was fixed before the round.
+    function request(uint32 callbackGas, bytes32 tag) external payable returns (uint256) {
+        return _request(defaults, callbackGas, tag);
+    }
+
+    /// Uses providers the app picks, sorted ascending with no repeats.
+    function requestWith(address[] calldata chosen, uint32 callbackGas, bytes32 tag)
+        external
+        payable
+        returns (uint256)
+    {
+        _checkList(chosen);
+        return _request(chosen, callbackGas, tag);
+    }
+
+    function _request(address[] memory chosen, uint32 callbackGas, bytes32 tag) internal returns (uint256 id) {
         if (msg.value != fee) revert WrongFee();
-        if (chosen.length == 0 || chosen.length > MAX_PROVIDERS) revert BadProviders();
         if (callbackGas > MAX_CALLBACK_GAS) revert CallbackGasTooHigh();
 
         id = ++requestCount;
         Request storage r = requests[id];
         r.requester = msg.sender;
-        r.round = currentRound() + MIN_LEAD;
+        // The first round after the window and the margin, so it cannot be out yet and providers have time.
+        r.round = DrandEvmnet.roundAt(block.timestamp + LAG_MARGIN + REVEAL_WINDOW) + 1;
         r.callbackGas = callbackGas;
         r.status = Status.Pending;
 
         for (uint256 i; i < chosen.length; i++) {
-            address a = chosen[i];
-            if (i > 0 && a <= chosen[i - 1]) revert BadProviders();
-            Provider storage p = providers[a];
-            if (p.nonce == 0 || p.dead) revert ProviderUnavailable(a);
+            Provider storage p = providers[chosen[i]];
+            if (p.nonce == 0) revert ProviderUnavailable(chosen[i]);
             uint64 seq = p.revealed + 1;
             if (p.bound < seq) p.bound = seq;
-            r.picks.push(Pick(a, seq));
+            r.picks.push(Pick(chosen[i], seq));
         }
         emit Requested(id, msg.sender, r.round, tag);
+    }
+
+    /// Each pick's value if it was revealed by the deadline, otherwise zero.
+    function valuesOf(uint256 id) public view returns (bytes32[] memory values, uint256 counted) {
+        Request storage r = requests[id];
+        uint256 deadline = revealDeadline(r.round);
+        values = new bytes32[](r.picks.length);
+        for (uint256 i; i < values.length; i++) {
+            Pick memory pick = r.picks[i];
+            uint64 at = revealedAt[pick.provider][pick.seq];
+            if (at != 0 && at <= deadline) {
+                values[i] = revealedValue[pick.provider][pick.seq];
+                counted++;
+            }
+        }
     }
 
     function fulfil(uint256 id) external {
@@ -156,15 +199,10 @@ contract Qtumd {
         if (r.status != Status.Pending) revert NotPending();
         bytes32 randomness = drandRandomness[r.round];
         if (randomness == 0) revert RoundNotDelivered();
+        // Until then a reveal in a later block could still count.
+        if (block.timestamp <= revealDeadline(r.round)) revert TooEarly();
 
-        uint256 n = r.picks.length;
-        bytes32[] memory values = new bytes32[](n);
-        for (uint256 i; i < n; i++) {
-            Pick memory pick = r.picks[i];
-            if (providers[pick.provider].revealed < pick.seq) revert NotRevealed(pick.provider);
-            values[i] = revealedValue[pick.provider][pick.seq];
-        }
-
+        (bytes32[] memory values, uint256 counted) = valuesOf(id);
         bytes32 result = keccak256(abi.encode(randomness, values, id));
         r.result = result;
         r.status = Status.Fulfilled;
@@ -181,32 +219,7 @@ contract Qtumd {
                 ok := call(gasLimit, to, 0, add(data, 32), mload(data), 0, 0)
             }
         }
-        emit Fulfilled(id, result, ok);
-    }
-
-    /// After EXPIRY rounds, a request a provider never revealed for is closed, the fee goes back, and every
-    /// provider that held it up is marked dead for good. Withholding is a one-time act.
-    function expire(uint256 id) external {
-        Request storage r = requests[id];
-        if (r.status != Status.Pending) revert NotPending();
-        if (currentRound() <= r.round + EXPIRY) revert NotExpired();
-
-        bool blamed;
-        for (uint256 i; i < r.picks.length; i++) {
-            Pick memory pick = r.picks[i];
-            Provider storage p = providers[pick.provider];
-            if (p.revealed < pick.seq) {
-                p.dead = true;
-                blamed = true;
-                emit ProviderFailed(pick.provider, id);
-            }
-        }
-        // If every provider revealed, only the drand round is missing, and anyone can still deliver it.
-        if (!blamed) revert NotExpired();
-
-        r.status = Status.Expired;
-        owed[r.requester] += fee;
-        emit Expired(id);
+        emit Fulfilled(id, result, counted, ok);
     }
 
     function withdraw() external {
@@ -216,11 +229,46 @@ contract Qtumd {
         if (!ok) revert TransferFailed();
     }
 
+    function defaultsMessage(address[] calldata list, uint64 nonce) public view returns (bytes memory) {
+        return abi.encodePacked("qtumd/defaults/v1", block.chainid, address(this), list, nonce);
+    }
+
+    /// The new list takes effect a day later, so anyone relying on the defaults sees a change coming.
+    function proposeDefaults(address[] calldata list, bytes calldata signature) external {
+        _checkList(list);
+        bytes memory key = QorePQC.keyOf(admin);
+        if (key.length == 0) revert NoPostQuantumKey();
+        if (!QorePQC.verify(key, signature, defaultsMessage(list, adminNonce))) revert BadSignature();
+        adminNonce++;
+        nextDefaults = list;
+        nextDefaultsAt = block.timestamp + DEFAULTS_DELAY;
+        emit DefaultsProposed(list, nextDefaultsAt);
+    }
+
+    function applyDefaults() external {
+        if (nextDefaultsAt == 0 || block.timestamp < nextDefaultsAt) revert TooEarly();
+        defaults = nextDefaults;
+        delete nextDefaults;
+        nextDefaultsAt = 0;
+        emit DefaultsSet(defaults);
+    }
+
+    function getDefaults() external view returns (address[] memory) {
+        return defaults;
+    }
+
     function resultOf(uint256 id) external view returns (Status, bytes32) {
         return (requests[id].status, requests[id].result);
     }
 
     function getRequest(uint256 id) external view returns (Request memory) {
         return requests[id];
+    }
+
+    function _checkList(address[] memory list) internal pure {
+        if (list.length == 0 || list.length > MAX_PROVIDERS) revert BadProviders();
+        for (uint256 i = 1; i < list.length; i++) {
+            if (list[i] <= list[i - 1]) revert BadProviders();
+        }
     }
 }

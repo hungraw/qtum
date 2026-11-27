@@ -13,8 +13,9 @@ contract CoinFlip is IQtumdConsumer {
         qtumd = qtumd_;
     }
 
-    function flip(address[] calldata providers) external payable returns (uint256) {
-        return qtumd.request{value: msg.value}(providers, 60_000, bytes32(0));
+    /// Uses Qtumd's default providers, so the game never lists them and needs no redeploy when they change.
+    function flip() external payable returns (uint256) {
+        return qtumd.request{value: msg.value}(60_000, bytes32(0));
     }
 
     function onRandom(uint256 id, bytes32 result) external {

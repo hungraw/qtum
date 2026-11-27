@@ -1,19 +1,22 @@
-// One full run on testnet with the test account as provider: set anchor, request via CoinFlip,
-// deliver the drand round, reveal, fulfil. Also checks refusals with eth_call. Writes deployments/testnet-run.json.
-import { readFileSync, writeFileSync, unlinkSync } from 'node:fs';
+// Two full runs on testnet with the test account's provider 1 on a short list of its own:
+// one reveal in time (it counts), one reveal after the deadline (left out). Also checks refusals with eth_call.
+// Writes deployments/testnet-run.json. Run before the bot's list is anchored for provider 1.
+import { readFileSync, writeFileSync, unlinkSync, existsSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { ethers } from 'ethers';
 import { ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
-import { existsSync } from 'node:fs';
 import { deriveUnifiedAccount } from '@qorechain/sdk';
 import { loadAccount, RPC, RPC_HEADERS } from './account.mjs';
 
 const dep = JSON.parse(readFileSync(new URL('../deployments/testnet.json', import.meta.url)));
 const abi = (n) => JSON.parse(readFileSync(new URL(`../out/${n}.sol/${n}.json`, import.meta.url))).abi;
 const DRAND = 'https://api.drand.sh/v2/beacons/evmnet/rounds';
+const GENESIS = 1727521075;
+const deadline = (round) => GENESIS + (Number(round) - 1) * 3 - 5;
+const sleep = (ms) => new Promise((s) => setTimeout(s, ms));
 
 const { mnemonic } = await loadAccount();
-const providerAccount = await deriveUnifiedAccount(mnemonic, Number(process.env.PROVIDER_INDEX ?? 1));
+const providerAccount = await deriveUnifiedAccount(mnemonic, 1);
 // Saved before anything is sent, so a crash never leaves a request the provider cannot reveal for.
 const CHAIN_FILE = new URL('../../../e2e-chain.json', import.meta.url);
 const req = new ethers.FetchRequest(RPC);
@@ -21,10 +24,10 @@ for (const [k, v] of Object.entries(RPC_HEADERS)) req.setHeader(k, v);
 const provider = new ethers.JsonRpcProvider(req, 9800, { staticNetwork: true });
 const wallet = ethers.Wallet.fromPhrase(mnemonic, provider);
 const q = new ethers.Contract(dep.qtumd.address, abi('Qtumd'), wallet);
-const app = new ethers.Contract(dep.coinFlip.address, abi('CoinFlip'), wallet);
 const me = providerAccount.evm;
-const log = { qtumd: dep.qtumd.address, provider: me, txs: {}, refusals: {} };
-const sent = async (name, p) => { const r = await (await p).wait(); log.txs[name] = { hash: r.hash, gas: r.gasUsed.toString() }; console.log(name, r.hash, r.gasUsed.toString()); return r; };
+const log = { qtumd: dep.qtumd.address, provider: me, txs: {}, refusals: {}, runs: {} };
+const record = (name, r) => { log.txs[name] = { hash: r.hash, gas: r.gasUsed.toString(), block: r.blockNumber }; console.log(name, r.hash, r.gasUsed.toString()); return r; };
+const sent = async (name, p) => record(name, await (await p).wait());
 const refused = async (name, p) => { try { await p; log.refusals[name] = 'NOT REFUSED'; } catch (e) { log.refusals[name] = e.revert?.name ?? e.shortMessage; } console.log('refusal', name, log.refusals[name]); };
 
 const hex = (b) => ethers.hexlify(b);
@@ -39,35 +42,57 @@ else {
 const nonce = (await q.providers(me)).nonce;
 const sign = async (anchor, n) => hex(ml_dsa87.sign(ethers.getBytes(await q.anchorMessage(me, anchor, n)), providerAccount.pqc.secretKey));
 const anchorSig = await sign(hex(chain[0]), nonce);
-
-const tampered = ethers.getBytes(anchorSig); tampered[100] ^= 1;
+const tampered = ethers.getBytes(anchorSig);
+tampered[100] ^= 1;
 await refused('tampered anchor signature', q.setAnchor.staticCall(me, hex(chain[0]), hex(tampered)));
-await sent('setAnchor', q.setAnchor(me, hex(chain[0]), anchorSig));
+await sent('setAnchor', q.setAnchor(me, hex(chain[0]), anchorSig, { gasLimit: 400_000 }));
 await refused('replayed anchor signature', q.setAnchor.staticCall(me, hex(chain[0]), anchorSig));
 
-const r = await sent('request', app.flip([me], { value: BigInt(dep.fee) }));
-const id = q.interface.parseLog(r.logs.find((l) => l.address.toLowerCase() === dep.qtumd.address.toLowerCase())).args.id;
-const round = (await q.getRequest(id)).round;
-log.id = id.toString(); log.round = round.toString();
-await refused('anchor change while request waits', q.setAnchor.staticCall(me, hex(chain[0]), await sign(hex(chain[0]), nonce + 1n)));
+const idOf = (r) => q.interface.parseLog(r.logs.find((l) => l.address.toLowerCase() === dep.qtumd.address.toLowerCase())).args;
 
-let stamp;
-for (;;) {
-  const res = await fetch(`${DRAND}/${round}`);
-  if (res.ok) { stamp = await res.json(); break; }
-  await new Promise((s) => setTimeout(s, 1000));
+async function finish(name, id, round) {
+  let stamp;
+  while (!(stamp = await fetch(`${DRAND}/${round}`).then((r) => (r.ok ? r.json() : null)))) await sleep(300);
+  const sig = '0x' + stamp.signature;
+  await refused(`${name}: stamp for the wrong round`, q.deliverRound.staticCall(round + 1n, sig));
+  await sent(`${name}: deliverRound`, q.deliverRound(round, sig, { gasLimit: 260_000 }));
+  const fulfilled = await sent(`${name}: fulfil`, q.fulfil(id, { gasLimit: 200_000 }));
+  const counted = q.interface.parseLog(fulfilled.logs.find((l) => l.address.toLowerCase() === dep.qtumd.address.toLowerCase())).args.counted;
+  return { sig, counted };
 }
-const sig = '0x' + stamp.signature;
-await refused('stamp for the wrong round', q.deliverRound.staticCall(round + 1n, sig));
-await sent('deliverRound', q.deliverRound(round, sig));
-await refused('wrong reveal', q.reveal.staticCall(me, hex(chain[2])));
-await sent('reveal', q.reveal(me, hex(chain[1])));
-await sent('fulfil', q.fulfil(id));
 
-const [status, result] = await q.resultOf(id);
-const expected = ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(['bytes32', 'bytes32[]', 'uint256'], [ethers.sha256(sig), [hex(chain[1])], id]));
-log.result = result; log.resultMatchesOffChain = result === expected; log.status = Number(status);
-log.coinFlip = { settled: await app.settled(id), heads: await app.heads(id) };
-console.log('result', result, 'matches off-chain:', log.resultMatchesOffChain, 'coinflip', log.coinFlip);
+// 1. In time: the reveal is sent right behind the request, so it lands in the same block or the next.
+let n = await provider.getTransactionCount(wallet.address, 'pending');
+const [reqTx, revTx] = await Promise.all([
+  q.requestWith([me], 0, ethers.ZeroHash, { value: BigInt(dep.fee), nonce: n, gasLimit: 200_000 }),
+  q.reveal(me, hex(chain[1]), { nonce: n + 1, gasLimit: 100_000 }),
+]);
+const r1 = record('in time: request', await reqTx.wait());
+const v1 = record('in time: reveal', await revTx.wait());
+const a = idOf(r1);
+const stampOf = async (block) => (await provider.getBlock(block)).timestamp;
+const one = await finish('in time', a.id, a.round);
+const expect = (sig, values, id) =>
+  ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(['bytes32', 'bytes32[]', 'uint256'], [ethers.sha256(sig), values, id]));
+log.runs.inTime = {
+  id: a.id.toString(), round: a.round.toString(), requestStamp: await stampOf(r1.blockNumber), revealStamp: await stampOf(v1.blockNumber), deadline: deadline(a.round),
+  counted: Number(one.counted), result: (await q.resultOf(a.id))[1],
+};
+log.runs.inTime.matchesOffChain = log.runs.inTime.result === expect(one.sig, [hex(chain[1])], a.id);
+
+// 2. Late: the provider waits until a block is stamped after the deadline, then reveals.
+const r2 = await sent('late: request', q.requestWith([me], 0, ethers.ZeroHash, { value: BigInt(dep.fee), gasLimit: 200_000 }));
+const b = idOf(r2);
+await refused('anchor change while a request waits', q.setAnchor.staticCall(me, hex(chain[0]), await sign(hex(chain[0]), nonce + 1n)));
+while ((await provider.getBlock('latest')).timestamp <= deadline(b.round)) await sleep(500);
+const v2 = await sent('late: reveal', q.reveal(me, hex(chain[2]), { gasLimit: 100_000 }));
+const two = await finish('late', b.id, b.round);
+log.runs.late = {
+  id: b.id.toString(), round: b.round.toString(), requestStamp: await stampOf(r2.blockNumber), revealStamp: await stampOf(v2.blockNumber), deadline: deadline(b.round),
+  counted: Number(two.counted), result: (await q.resultOf(b.id))[1],
+};
+log.runs.late.matchesOffChain = log.runs.late.result === expect(two.sig, [ethers.ZeroHash], b.id);
+
+console.log(JSON.stringify(log.runs, null, 2));
 writeFileSync(new URL('../deployments/testnet-run.json', import.meta.url), JSON.stringify(log, null, 2) + '\n');
 unlinkSync(CHAIN_FILE);

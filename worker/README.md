@@ -2,10 +2,21 @@
 
 A Cloudflare Worker that keeps Qtum'd moving. It has no special powers: everything it does, anyone can do.
 
-- **One tick per drand round.** A Durable Object wakes 0.6 s before each round (every 3 s). It reveals its providers' values as soon as it sees a request, from our site or any contract. When a request's round appears, it sends the round and the fulfil in one batch, so both usually land in the same block, about 2 s after the round. A roll takes about 11 s from click to result, most of it the 3-round lead the contract requires.
-- **`POST /roll`** is the no-wallet demo: the bot makes the request for a visitor. One per visitor per minute, `DAILY_ROLLS` a day.
+- **Two ticks per drand round.** A Durable Object wakes 0.6 s before each round and half a round later. It reveals its providers' values as soon as it sees a request, from our site or any contract, so they land well before the reveal deadline. When a request's round appears, it sends the round and the fulfil in one batch.
+- **`POST /roll`** is the no-wallet demo: the bot makes the request for a visitor, with its reveals in the same batch so they land in the same block. It returns the tx hash; the site reads the receipt and works out the number itself as soon as the round is out. One per visitor per minute, `DAILY_ROLLS` a day.
+- **`GET /status`** shows the biggest block-time lag the bot has seen since it started.
 - **Its own EVM window.** About once a minute it checks its window and opens a new one before blocks, txs or value run low. That tx needs an ML-DSA-87 signature, which takes about 11 ms in JavaScript, over the free plan's 10 ms of CPU. So signing (ML-DSA-87 and secp256k1) and list hashing run in WebAssembly, built from `signer/`.
 - The cron trigger only restarts the schedule if it ever stopped.
+
+## Free plan budget (per day)
+| Limit | Free | Used |
+|---|---|---|
+| Durable Object requests | 100,000 | about 59,500 (57,600 alarms, 1,440 cron, rolls) |
+| Rows written | 100,000 | about 64,000 (one per alarm, state at most once a minute, one per roll) |
+| Duration | 13,000 GB-s | about 6,000 to 7,000 (about 0.8 s awake per tick) |
+| CPU per invocation | 10 ms | ML-DSA signing and list hashing run in WebAssembly |
+
+State is kept in memory and saved at most once a minute; after a restart a few requests are read again, which is harmless.
 
 ## Signer
 `src/signer.wasm` is built from `signer/` (Rust: `fips204`, `k256`, `sha3`, pinned in `Cargo.toml`):
@@ -19,8 +30,14 @@ cd signer && cargo build --release --target wasm32-unknown-unknown && cp target/
 ## Bot account
 `node script/setup-bot.mjs [qor]` creates the bot's own account, saves its mnemonic to `../../bot-account.env` (outside the repo), funds it from the test account (30 QOR by default) and registers its ML-DSA-87 key. It writes `BOT_PRIVATE_KEY` and `BOT_PQC_SEED` to `.dev.vars` and prints the `BOT` and `BOT_COSMOS` values for `wrangler.toml`.
 
+## Tools
+- `node script/lag.mjs <csv>` logs how far each block's timestamp is behind real time. Rows with a slow round trip or skipped block numbers are the RPC node lagging, not the chain.
+- `node script/roll-timing.mjs [rolls] [bot url]` times demo rolls the way the site does them.
+
 ## Providers
 `node script/setup-provider.mjs <index> [length]` makes a provider list (21,000,000 values by default), keeps every 100th value for the bot, and registers the list's end on chain with the provider's ML-DSA-87 signature. The secret seed and the bot's file stay outside the repo in `../../providers/<address>/`.
+
+`node script/move-provider.mjs <index> <old qtumd>` moves an existing list to a new contract: the new anchor is the last value revealed on the old one.
 
 Upload a provider's file to the bot's store:
 

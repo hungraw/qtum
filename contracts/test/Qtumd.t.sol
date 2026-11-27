@@ -21,8 +21,8 @@ contract Consumer is IQtumdConsumer {
         mode = m;
     }
 
-    function ask(Qtumd q, address[] calldata providers, uint32 gas) external payable returns (uint256) {
-        return q.request{value: msg.value}(providers, gas, bytes32(0));
+    function ask(Qtumd q, uint32 gas) external payable returns (uint256) {
+        return q.request{value: msg.value}(gas, bytes32(0));
     }
 
     function onRandom(uint256 id_, bytes32 result_) external {
@@ -39,6 +39,7 @@ contract QtumdTest is Test {
     uint256 constant FEE = 0.01 ether;
     MockPQC constant VERIFY = MockPQC(address(0x0A01));
     MockPQC constant KEYS = MockPQC(address(0x0A02));
+    address constant ADMIN = address(0xAD);
 
     string json;
     Qtumd q;
@@ -46,6 +47,7 @@ contract QtumdTest is Test {
     address p1;
     address p2;
     uint64 round;
+    uint256 roundTime;
     bytes roundSig;
 
     function setUp() public {
@@ -53,12 +55,12 @@ contract QtumdTest is Test {
         vm.chainId(vm.parseJsonUint(json, ".chainId"));
         vm.etch(address(VERIFY), type(MockPQC).runtimeCode);
         vm.etch(address(KEYS), type(MockPQC).runtimeCode);
-        deployCodeTo("Qtumd.sol:Qtumd", abi.encode(FEE), vm.parseJsonAddress(json, ".qtumd"));
+        p1 = vm.parseJsonAddress(json, ".providers[0].address");
+        p2 = vm.parseJsonAddress(json, ".providers[1].address");
+        deployCodeTo("Qtumd.sol:Qtumd", abi.encode(FEE, ADMIN, _both()), vm.parseJsonAddress(json, ".qtumd"));
         q = Qtumd(vm.parseJsonAddress(json, ".qtumd"));
         app = new Consumer();
 
-        p1 = vm.parseJsonAddress(json, ".providers[0].address");
-        p2 = vm.parseJsonAddress(json, ".providers[1].address");
         for (uint256 i; i < 2; i++) {
             address p = i == 0 ? p1 : p2;
             KEYS.setKey(p, _p(i, "publicKey"), true);
@@ -68,8 +70,10 @@ contract QtumdTest is Test {
 
         round = uint64(vm.parseJsonUint(json, ".expected.round"));
         roundSig = vm.parseJsonBytes(json, ".rounds[3].signature");
-        // Requests made now target `round`.
-        vm.warp(DrandEvmnet.GENESIS + (round - 1 - q.MIN_LEAD()) * 3);
+        // drand schedules round r at genesis + (r - 1) * 3. A request 8 s before that targets `round`,
+        // and reveals count until 5 s before it.
+        roundTime = DrandEvmnet.GENESIS + (round - 1) * 3;
+        vm.warp(roundTime - 8);
         vm.deal(address(this), 10 ether);
     }
 
@@ -93,18 +97,24 @@ contract QtumdTest is Test {
     function _request(uint32 gas) internal returns (uint256) {
         _register(0);
         _register(1);
-        return app.ask{value: FEE}(q, _both(), gas);
+        return app.ask{value: FEE}(q, gas);
+    }
+
+    function _revealBoth() internal {
+        q.reveal(p1, _value(0, 1));
+        q.reveal(p2, _value(1, 1));
+    }
+
+    function _deliverAndWait() internal {
+        q.deliverRound(round, roundSig);
+        vm.warp(roundTime);
     }
 
     function test_fullFlowMatchesIndependentResult() public {
         uint256 id = _request(100_000);
         assertEq(q.getRequest(id).round, round);
-        // drand schedules round r at genesis + (r - 1) * 3; it must be at least 6 s after the request.
-        assertGe(DrandEvmnet.GENESIS + (round - 1) * 3, block.timestamp + 6);
-
-        q.deliverRound(round, roundSig);
-        q.reveal(p1, _value(0, 1));
-        q.reveal(p2, _value(1, 1));
+        _revealBoth();
+        _deliverAndWait();
         vm.prank(address(0xBEEF));
         q.fulfil(id);
 
@@ -160,17 +170,46 @@ contract QtumdTest is Test {
         assertEq(q.revealedValue(p1, 2), _value(0, 2));
     }
 
-    function test_fulfilWaitsForRoundAndEveryReveal() public {
+    /// Every second of the round's 3 s cycle: the round is 7 to 10 s after the request, never out yet.
+    function test_requestTargetsARoundNotYetOut() public {
+        _register(0);
+        _register(1);
+        for (uint256 t = roundTime - 8; t < roundTime - 5; t++) {
+            vm.warp(t);
+            uint256 at = DrandEvmnet.roundTime(q.getRequest(app.ask{value: FEE}(q, 0)).round);
+            assertGt(at, t + 7);
+            assertLe(at, t + 10);
+        }
+    }
+
+    function test_lateRevealIsLeftOut() public {
+        uint256 id = _request(0);
+        // Exactly at the deadline still counts; one second later does not.
+        vm.warp(roundTime - 5);
+        q.reveal(p1, _value(0, 1));
+        vm.warp(roundTime - 4);
+        q.reveal(p2, _value(1, 1));
+        _deliverAndWait();
+        q.fulfil(id);
+
+        (, bytes32 result) = q.resultOf(id);
+        assertEq(result, vm.parseJsonBytes32(json, ".expected.resultSecondLate"));
+        (, uint256 counted) = q.valuesOf(id);
+        assertEq(counted, 1);
+    }
+
+    function test_fulfilWaitsForRoundAndDeadline() public {
         uint256 id = _request(0);
         vm.expectRevert(Qtumd.RoundNotDelivered.selector);
         q.fulfil(id);
 
         q.deliverRound(round, roundSig);
-        q.reveal(p1, _value(0, 1));
-        vm.expectRevert(abi.encodeWithSelector(Qtumd.NotRevealed.selector, p2));
+        vm.warp(roundTime - 5);
+        vm.expectRevert(Qtumd.TooEarly.selector);
         q.fulfil(id);
 
-        q.reveal(p2, _value(1, 1));
+        // Nobody revealed: the result still comes, from drand alone.
+        vm.warp(roundTime - 4);
         q.fulfil(id);
         vm.expectRevert(Qtumd.NotPending.selector);
         q.fulfil(id);
@@ -178,9 +217,8 @@ contract QtumdTest is Test {
 
     function test_requestAfterRevealUsesTheNextValue() public {
         uint256 first = _request(0);
-        q.reveal(p1, _value(0, 1));
-        q.reveal(p2, _value(1, 1));
-        uint256 second = app.ask{value: FEE}(q, _both(), 0);
+        _revealBoth();
+        uint256 second = app.ask{value: FEE}(q, 0);
         assertEq(q.getRequest(first).picks[0].seq, 1);
         assertEq(q.getRequest(second).picks[0].seq, 2);
     }
@@ -196,32 +234,31 @@ contract QtumdTest is Test {
         address[] memory a = _both();
 
         vm.expectRevert(Qtumd.WrongFee.selector);
-        q.request{value: FEE - 1}(a, 0, 0);
+        q.requestWith{value: FEE - 1}(a, 0, 0);
 
         (a[0], a[1]) = (p2, p1);
         vm.expectRevert(Qtumd.BadProviders.selector);
-        q.request{value: FEE}(a, 0, 0);
+        q.requestWith{value: FEE}(a, 0, 0);
 
         a[0] = p1;
         a[1] = p1;
         vm.expectRevert(Qtumd.BadProviders.selector);
-        q.request{value: FEE}(a, 0, 0);
+        q.requestWith{value: FEE}(a, 0, 0);
 
         a[1] = address(0x4444444444444444444444444444444444444444);
         vm.expectRevert(abi.encodeWithSelector(Qtumd.ProviderUnavailable.selector, a[1]));
-        q.request{value: FEE}(a, 0, 0);
+        q.requestWith{value: FEE}(a, 0, 0);
 
         uint32 tooHigh = q.MAX_CALLBACK_GAS() + 1;
         vm.expectRevert(Qtumd.CallbackGasTooHigh.selector);
-        q.request{value: FEE}(_both(), tooHigh, 0);
+        q.request{value: FEE}(tooHigh, 0);
     }
 
     function test_failingCallbackStillStoresResult() public {
         app.setMode(Consumer.Mode.Revert);
         uint256 id = _request(100_000);
-        q.deliverRound(round, roundSig);
-        q.reveal(p1, _value(0, 1));
-        q.reveal(p2, _value(1, 1));
+        _revealBoth();
+        _deliverAndWait();
         q.fulfil(id);
         (Qtumd.Status status,) = q.resultOf(id);
         assertEq(uint256(status), uint256(Qtumd.Status.Fulfilled));
@@ -230,9 +267,8 @@ contract QtumdTest is Test {
     function test_callbackGetsOnlyItsGasAndCannotBeStarved() public {
         app.setMode(Consumer.Mode.Burn);
         uint256 id = _request(100_000);
-        q.deliverRound(round, roundSig);
-        q.reveal(p1, _value(0, 1));
-        q.reveal(p2, _value(1, 1));
+        _revealBoth();
+        _deliverAndWait();
 
         vm.expectRevert(Qtumd.NotEnoughGas.selector);
         q.fulfil{gas: 90_000}(id);
@@ -243,41 +279,32 @@ contract QtumdTest is Test {
         assertLt(start - gasleft(), 300_000);
     }
 
-    function test_expireKillsOnlyTheWithholdingProvider() public {
-        uint256 id = _request(0);
-        q.deliverRound(round, roundSig);
-        q.reveal(p1, _value(0, 1));
+    function test_defaultsChangeOnlyWithAdminSignatureAndAfterADay() public {
+        _register(0);
+        address[] memory one = new address[](1);
+        one[0] = p1;
+        // This test is about the delay, so the admin's signature is simply accepted by the stand-in.
+        KEYS.setKey(ADMIN, hex"aa", true);
+        VERIFY.addValid(hex"aa", hex"01", q.defaultsMessage(one, 0));
 
-        vm.warp(block.timestamp + (q.MIN_LEAD() + q.EXPIRY()) * 3);
-        vm.expectRevert(Qtumd.NotExpired.selector);
-        q.expire(id);
+        vm.expectRevert(Qtumd.BadSignature.selector);
+        q.proposeDefaults(one, hex"02");
+        q.proposeDefaults(one, hex"01");
+        vm.expectRevert(Qtumd.BadSignature.selector);
+        q.proposeDefaults(one, hex"01");
 
-        vm.warp(block.timestamp + 3);
-        q.expire(id);
-        (,,,, bool p1Dead) = q.providers(p1);
-        (,,,, bool p2Dead) = q.providers(p2);
-        assertFalse(p1Dead);
-        assertTrue(p2Dead);
-        assertEq(q.owed(address(app)), FEE);
-
-        vm.expectRevert(abi.encodeWithSelector(Qtumd.ProviderUnavailable.selector, p2));
-        app.ask{value: FEE}(q, _both(), 0);
-    }
-
-    function test_expireNeverBlamesProvidersForAMissingRound() public {
-        uint256 id = _request(0);
-        q.reveal(p1, _value(0, 1));
-        q.reveal(p2, _value(1, 1));
-        vm.warp(block.timestamp + (q.MIN_LEAD() + q.EXPIRY() + 1) * 3);
-        vm.expectRevert(Qtumd.NotExpired.selector);
-        q.expire(id);
+        vm.warp(vm.getBlockTimestamp() + 1 days - 1);
+        vm.expectRevert(Qtumd.TooEarly.selector);
+        q.applyDefaults();
+        vm.warp(vm.getBlockTimestamp() + 1);
+        q.applyDefaults();
+        assertEq(q.getRequest(app.ask{value: FEE}(q, 0)).picks.length, 1);
     }
 
     function test_withdrawPaysWhatIsOwed() public {
         uint256 id = _request(0);
-        q.deliverRound(round, roundSig);
-        q.reveal(p1, _value(0, 1));
-        q.reveal(p2, _value(1, 1));
+        _revealBoth();
+        _deliverAndWait();
         vm.prank(address(0xBEEF));
         q.fulfil(id);
         vm.prank(address(0xBEEF));

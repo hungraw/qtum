@@ -60,7 +60,7 @@
       <h2 class="card-title" id="why-title">Why it matters</h2>
       <p>A smart contract cannot roll dice by itself. Every node has to reach the same answer, so there is no private source of chance. On QoreChain the usual fallbacks are empty: <code>blockhash</code> returns 0 and <code>prevrandao</code> never changes, so a contract that reads them gets the same number every time.</p>
       <p>Qtum'd mixes three things. A drand round, which the contract checks against drand's public key, so nobody can choose it. A value from each provider's hash list, fixed long before the round, so the result stays safe even after a quantum computer could forge drand's signature. And an ML-DSA-87 signature on each provider's list, checked by QoreChain's <code>pqcVerify</code>, so nobody can swap a provider's list.</p>
-      <p>Anyone can deliver a round, reveal a value or finish a request. A provider that refuses to reveal is shut out for good once the request expires.</p>
+      <p>Anyone can deliver a round, reveal a value or finish a request. Providers reveal before the round is out, so none of them knows the result. A value revealed too late is left out, so no provider can hold up or steer a result.</p>
       <p><a href="check.html">Check any result yourself</a></p>
     </section>
   </main>
