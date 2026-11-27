@@ -46,6 +46,12 @@ Block timestamps on QoreChain are whole seconds, and a block is stamped before i
 ## Tags
 - A request can carry a tag, for example the hash of a giveaway's list of names. `firstWithTag(tag)` keeps the first request with each tag, so anyone can see whether a giveaway was rolled again until it liked the result. The check page shows it.
 
+## Upgrades
+- A Qtumd contract never changes: no proxy, no admin who can swap its code. An upgrade key would let whoever holds it change how results are made, which is the one thing nobody should be able to do.
+- A new version is a new contract at a new address. Apps keep the address as a setting their owner can change, as Chainlink VRF consumers do with `setCoordinator`; `examples/CoinFlip.sol` shows it with `setQtumd`.
+- Requests already sent to the old version are answered by it. Request ids restart on each version, so an app keeps results per Qtumd address and accepts callbacks from each version it has used.
+- An app that never moves keeps working on its version for as long as the providers and bots serve it.
+
 ## Known limits
 - **Slow block (accepted for speed).** A block is stamped before it is built. Normally a transaction can still get into a block up to 1.85 s after its stamp, inside the 3 s margin. If a block is built more than 3 s after its stamp (a slow block or a stall; stamps 3 s apart happened in 2 of 6,624 blocks measured, which may come close), a reveal sent after the round is out could still be stamped before the deadline.
   - Who can use it: only a provider chosen for the request, working with whoever gains from the result, and only if the slow block falls just before that request's deadline. It cannot be timed: nobody chooses when blocks are slow.

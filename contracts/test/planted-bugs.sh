@@ -40,6 +40,12 @@ plant $P '!registered || !proven ||' '!registered ||' "unproven post-quantum key
 plant $D 'if (!BLS.isValidSignature([sig.x, sig.y])) return false;' '' "curve check before pairing removed"
 plant $D 'return sha256(signature);' 'return keccak256(signature);' "drand randomness derived wrongly"
 plant $D 'keccak256(abi.encodePacked(round))' 'keccak256(abi.encodePacked(uint256(round)))' "round encoded as 32 bytes"
+C=src/examples/CoinFlip.sol
+plant $C '        qtumd = next;
+        trusted[address(next)] = true;' '        qtumd = next;' "new Qtumd not trusted"
+plant $C 'require(msg.sender == owner, "only owner");' '' "anyone can move the game"
+plant $C 'heads[msg.sender][id] =' 'heads[address(qtumd)][id] =' "old answer stored under the new Qtumd"
+plant $C 'require(trusted[msg.sender], "only qtumd");' '' "callback from anyone accepted"
 
 echo "caught $caught, missed $missed"
 [ "$missed" -eq 0 ]
