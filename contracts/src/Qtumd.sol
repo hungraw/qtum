@@ -41,9 +41,10 @@ contract Qtumd {
         Pick[] picks;
     }
 
-    /// Block timestamps run a few seconds behind real time (up to 4.2 s measured). Anything that must happen
-    /// before a round is out happens this many seconds before it by block time.
-    uint64 public constant LAG_MARGIN = 5;
+    /// A transaction can land in a block up to about 2 s after the block's timestamp (1.85 s at most over 100
+    /// measured), and up to about 4 s in a slow block. Anything that must happen before a round is out happens
+    /// this many seconds before it by block time.
+    uint64 public constant LAG_MARGIN = 4;
     /// Seconds providers have to reveal after a request lands, at least.
     uint64 public constant REVEAL_WINDOW = 2;
     uint256 public constant MAX_PROVIDERS = 4;
@@ -51,6 +52,8 @@ contract Qtumd {
     uint256 public constant DEFAULTS_DELAY = 1 days;
 
     uint256 public immutable fee;
+    /// Paid per unit of callback gas on top of `fee`, so whoever fulfils is not out of pocket for the callback.
+    uint256 public immutable callbackGasPrice;
     /// Signs changes to the default providers with its ML-DSA-87 key.
     address public immutable admin;
     uint256 public requestCount;
@@ -89,11 +92,17 @@ contract Qtumd {
     error NotEnoughGas();
     error TransferFailed();
 
-    constructor(uint256 fee_, address admin_, address[] memory defaults_) {
+    constructor(uint256 fee_, uint256 callbackGasPrice_, address admin_, address[] memory defaults_) {
         _checkList(defaults_);
         fee = fee_;
+        callbackGasPrice = callbackGasPrice_;
         admin = admin_;
         defaults = defaults_;
+    }
+
+    /// What a request with this much callback gas costs.
+    function quote(uint32 callbackGas) public view returns (uint256) {
+        return fee + uint256(callbackGas) * callbackGasPrice;
     }
 
     function currentRound() public view returns (uint64) {
@@ -158,8 +167,8 @@ contract Qtumd {
     }
 
     function _request(address[] memory chosen, uint32 callbackGas, bytes32 tag) internal returns (uint256 id) {
-        if (msg.value != fee) revert WrongFee();
         if (callbackGas > MAX_CALLBACK_GAS) revert CallbackGasTooHigh();
+        if (msg.value != quote(callbackGas)) revert WrongFee();
 
         id = ++requestCount;
         Request storage r = requests[id];
@@ -206,7 +215,7 @@ contract Qtumd {
         bytes32 result = keccak256(abi.encode(randomness, values, id));
         r.result = result;
         r.status = Status.Fulfilled;
-        owed[msg.sender] += fee;
+        owed[msg.sender] += quote(r.callbackGas);
 
         bool ok;
         uint256 gasLimit = r.callbackGas;
@@ -236,6 +245,10 @@ contract Qtumd {
     /// The new list takes effect a day later, so anyone relying on the defaults sees a change coming.
     function proposeDefaults(address[] calldata list, bytes calldata signature) external {
         _checkList(list);
+        // An unregistered provider would make every default request revert.
+        for (uint256 i; i < list.length; i++) {
+            if (providers[list[i]].nonce == 0) revert ProviderUnavailable(list[i]);
+        }
         bytes memory key = QorePQC.keyOf(admin);
         if (key.length == 0) revert NoPostQuantumKey();
         if (!QorePQC.verify(key, signature, defaultsMessage(list, adminNonce))) revert BadSignature();

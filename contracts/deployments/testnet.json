@@ -1,19 +1,20 @@
 {
   "chainId": 9800,
   "fee": "50000000000000000",
+  "callbackGasPrice": "150000000000",
   "admin": "0xE6f003D5c30A4Bf3DF6693e61f3cDE5C6Cd8b662",
   "defaults": [
     "0x066501a147bF2C161B2B957d1201BAFf8e34caF9",
     "0x3384dEb6de3F86eAE7da63fab5C2F712051882A3"
   ],
   "qtumd": {
-    "address": "0xCF3C7f01F1208ac3187045e99278799ddA0db7B4",
-    "tx": "0xa811dfa2fc64d11cb0485f0002655cbc9865df5aaa35c29cc209d58a44acd004",
-    "block": 10839064
+    "address": "0x153a8E616B44625E2a95476298a54269A97a89CA",
+    "tx": "0xec000d75e9c4f22d09e5a098bc36184624d03abd57be9dae4ecc916c59fb4562",
+    "block": 10849709
   },
   "coinFlip": {
-    "address": "0x0c5bdF0aD4Bb8D65A2A8eFeD4c156B6954F71436",
-    "tx": "0x0f06a58cef8cba9abc61642382aa657beaba1f28d17ff01ea124b5cae7d564cd",
-    "block": 10839066
+    "address": "0x5ce0D46877454E5D0Bfc085Fa6FB8a3aB7bC9E2E",
+    "tx": "0xc201f2b66c6826a1a9018ecdb00946832e5deb51bab7642b59ddbeaf842242dd",
+    "block": 10849714
   }
 }

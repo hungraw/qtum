@@ -4,6 +4,7 @@ export const abi = parseAbi([
   'struct Pick { address provider; uint64 seq; }',
   'struct Request { address requester; uint64 round; uint32 callbackGas; uint8 status; bytes32 result; Pick[] picks; }',
   'function fee() view returns (uint256)',
+  'function quote(uint32 callbackGas) view returns (uint256)',
   'function requestCount() view returns (uint256)',
   'function currentRound() view returns (uint64)',
   'function providers(address) view returns (bytes32 head, uint64 revealed, uint64 bound, uint64 nonce)',
@@ -36,7 +37,7 @@ export const testnet = defineChain({
   rpcUrls: { default: { http: ['https://evm-testnet.qore.host'] } },
 });
 
-export const TESTNET_QTUMD = '0xCF3C7f01F1208ac3187045e99278799ddA0db7B4';
+export const TESTNET_QTUMD = '0x153a8E616B44625E2a95476298a54269A97a89CA';
 
 export const DRAND = {
   url: 'https://api.drand.sh/v2/beacons/evmnet',
@@ -49,7 +50,7 @@ export const DRAND = {
 export const roundAt = (unixSeconds) => Math.floor((unixSeconds - DRAND.genesis) / DRAND.period) + 1;
 export const roundTime = (round) => DRAND.genesis + (Number(round) - 1) * DRAND.period;
 // Same rule as the contract: a reveal counts if its block is stamped at least LAG_MARGIN seconds before the round.
-export const LAG_MARGIN = 5;
+export const LAG_MARGIN = 4;
 export const revealDeadline = (round) => roundTime(round) - LAG_MARGIN;
 
 /** drand's stamp for `round` from the first relay that has it, or null if none has it yet. */
@@ -64,7 +65,7 @@ export async function fetchRound(round, urls = DRAND.mirrors) {
 
 /** Sends a request and returns its id and target round. Without `providers` it uses the contract's defaults. */
 export async function request({ walletClient, publicClient, qtumd = TESTNET_QTUMD, providers, callbackGas = 0, tag = ZERO }) {
-  const fee = await publicClient.readContract({ address: qtumd, abi, functionName: 'fee' });
+  const fee = await publicClient.readContract({ address: qtumd, abi, functionName: 'quote', args: [callbackGas] });
   const sorted = providers && [...providers].sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : 1));
   const hash = await walletClient.writeContract({
     address: qtumd,

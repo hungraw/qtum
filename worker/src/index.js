@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { bytesToHex, createPublicClient, encodeFunctionData, hexToBytes, http, parseEther } from 'viem';
+import { bytesToHex, createPublicClient, encodeFunctionData, hexToBytes, http, parseEther, toEventSelector } from 'viem';
 import { abi, testnet, fetchRound, roundAt, Status } from '../../js/src/index.js';
 import { valueAt, kvCheckpoints, metaKey } from './chain.js';
 import { loadSigner, signTransaction } from './signer.js';
@@ -21,6 +21,7 @@ const SLOW_EVERY_TICKS = 40;
 const PARK_AFTER_ROUNDS = 20;
 const WINDOW = { blocks: 17_280, maxTxs: 1000, maxValue: '5000000' };
 const ZERO = `0x${'00'.repeat(32)}`;
+const REQUESTED = toEventSelector('Requested(uint256,address,uint64,bytes32)');
 
 /** The one bot instance. It ticks twice per drand round and is the only sender, so nonces never clash. */
 export class Bot extends DurableObject {
@@ -62,6 +63,27 @@ export class Bot extends DurableObject {
     if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(Date.now());
   }
 
+  /**
+   * The chain pushes each new request, so reveals go out about a block after it instead of at the next tick.
+   * Ticks still run as before and cover anything missed while the connection is down.
+   */
+  async listen() {
+    if (this.ws || !this.env.WS_URL) return;
+    const res = await fetch(this.env.WS_URL, { headers: { Upgrade: 'websocket' } });
+    const ws = res.webSocket;
+    if (!ws) return;
+    ws.accept();
+    this.ws = ws;
+    const drop = () => this.ws === ws && (this.ws = null);
+    ws.addEventListener('close', drop);
+    ws.addEventListener('error', drop);
+    ws.addEventListener('message', (e) => {
+      if (!JSON.parse(e.data).params) return;
+      this.exclusive(() => this.tick(true)).catch((err) => console.log('pushed tick failed:', err.shortMessage ?? err.message));
+    });
+    ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_subscribe', params: ['logs', { address: this.env.QTUMD, topics: [REQUESTED] }] }));
+  }
+
   /** Also restarts the schedule if it ever stopped, like the cron trigger. */
   async status() {
     await this.start();
@@ -70,7 +92,19 @@ export class Bot extends DurableObject {
 
   async alarm() {
     try {
-      await this.exclusive(() => this.tick());
+      await this.listen().catch((e) => console.log('listen failed:', e.message));
+      const ready = await this.exclusive(() => this.tick());
+      // Waiting for drand happens outside the lock, so a roll is never held up behind it.
+      for (const [round, ids] of ready) {
+        const signature = await waitForRound(round);
+        if (!signature) continue;
+        // A no-op if someone already delivered it.
+        const txs = [['deliverRound', [round, signature]], ...ids.map(([id, gas]) => ['fulfil', [id], GAS.fulfil + gas])];
+        await this.exclusive(async () => {
+          await this.ensureNonce();
+          await this.sendAll(txs.slice(0, MAX_SENDS));
+        });
+      }
     } catch (e) {
       this.nonce = null;
       this.revealed = null;
@@ -79,14 +113,28 @@ export class Bot extends DurableObject {
     await this.ctx.storage.setAlarm(nextTick(Date.now()));
   }
 
+  /** Nonce, gas price, fee and reveal counts, if a failed send left them unknown. */
+  async ensureNonce() {
+    if (this.nonce !== null && this.fee !== null && this.revealed !== null) return;
+    const address = this.env.BOT;
+    const [nonce, gasPrice, fee, states] = await Promise.all([
+      this.client.getTransactionCount({ address, blockTag: 'pending' }),
+      this.client.getGasPrice(),
+      this.read('fee'),
+      Promise.all(this.ours.map((p) => this.read('providers', [p]))),
+    ]);
+    [this.nonce, this.gasPrice, this.fee] = [nonce, gasPrice, fee];
+    this.revealed = new Map(this.ours.map((p, i) => [p, states[i][1]]));
+  }
+
   /**
-   * Runs twice per drand round. Reveals our providers' values for new requests at once; for requests whose round
-   * is out or about to be, waits for drand and sends the round and the fulfils in the same batch.
+   * Runs twice per drand round, and whenever the chain pushes a request. Reveals our providers' values for new
+   * requests at once, and returns the requests whose round is out or about to be, grouped by round.
    */
-  async tick() {
-    const slow = this.ticks++ % SLOW_EVERY_TICKS === 0;
-    if (slow && (await this.upkeep())) return;
-    this.state ??= (await this.ctx.storage.get('state')) ?? { seen: 0, open: [] };
+  async tick(pushed = false) {
+    const slow = !pushed && this.ticks++ % SLOW_EVERY_TICKS === 0;
+    if (slow && (await this.upkeep())) return [];
+    this.state ??= (await this.ctx.storage.get(`state:${this.env.QTUMD}`)) ?? { seen: 0, open: [] };
 
     const upcoming = roundAt(Date.now() / 1000 + 1);
     const { seen, open } = this.state;
@@ -110,7 +158,7 @@ export class Bot extends DurableObject {
     this.count = Number(count);
     this.gasPrice = gasPrice;
     // Last tick's transactions are still waiting; acting on old state would send them twice.
-    if (nonce > mined) return;
+    if (nonce > mined) return [];
     this.nonce = nonce;
     this.revealed = new Map(this.ours.map((p, i) => [p, states[i][1]]));
 
@@ -122,10 +170,10 @@ export class Bot extends DurableObject {
     };
     if (JSON.stringify(next) !== JSON.stringify(this.state)) [this.state, this.dirty] = [next, true];
     if (slow && this.dirty) {
-      await this.ctx.storage.put('state', this.state);
+      await this.ctx.storage.put(`state:${this.env.QTUMD}`, this.state);
       this.dirty = false;
     }
-    if (!pending.length) return;
+    if (!pending.length) return [];
 
     // Reveal on sight: a value only counts if it lands well before the round.
     const txs = [];
@@ -134,16 +182,15 @@ export class Bot extends DurableObject {
       txs.push(...(await this.reveals(p, want)));
     }
 
+    if (txs.length) await this.sendAll(txs.slice(0, MAX_SENDS));
+
     // A reveal-only bot runs a provider somewhere else and leaves rounds and fulfils to anyone.
-    const ready = this.env.REVEAL_ONLY ? [] : pending.filter((r) => Number(r.round) <= upcoming);
-    for (const round of new Set(ready.map((r) => r.round))) {
-      const signature = await waitForRound(round);
-      if (!signature) continue;
-      // A no-op if someone already delivered it.
-      txs.push(['deliverRound', [round, signature]]);
-      for (const r of ready.filter((r) => r.round === round)) txs.push(['fulfil', [BigInt(r.id)], GAS.fulfil + BigInt(r.callbackGas)]);
+    if (pushed || this.env.REVEAL_ONLY) return [];
+    const ready = new Map();
+    for (const r of pending.filter((r) => Number(r.round) <= upcoming)) {
+      ready.set(r.round, [...(ready.get(r.round) ?? []), [BigInt(r.id), BigInt(r.callbackGas)]]);
     }
-    await this.sendAll(txs.slice(0, MAX_SENDS));
+    return ready;
   }
 
   /** Reveal transactions taking provider `p` up to value `want`, counting ones already sent as done. */
@@ -231,17 +278,7 @@ export class Bot extends DurableObject {
     await this.ctx.storage.put(day, used + 1);
 
     return this.exclusive(async () => {
-      if (this.nonce === null || this.fee === null || this.revealed === null) {
-        const address = this.env.BOT;
-        const [nonce, gasPrice, fee, states] = await Promise.all([
-          this.client.getTransactionCount({ address, blockTag: 'pending' }),
-          this.client.getGasPrice(),
-          this.read('fee'),
-          Promise.all(this.ours.map((p) => this.read('providers', [p]))),
-        ]);
-        [this.nonce, this.gasPrice, this.fee] = [nonce, gasPrice, fee];
-        this.revealed = new Map(this.ours.map((p, i) => [p, states[i][1]]));
-      }
+      await this.ensureNonce();
       const txs = [['request', [0, tag], GAS.request, this.fee]];
       for (const p of this.ours) txs.push(...(await this.reveals(p, this.revealed.get(p) + 1n)));
       const [request] = await this.sendAll(txs);

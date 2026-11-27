@@ -25,7 +25,7 @@ async function check(id) {
   item('drand round', r.drandMatches, `Compares sha256 of drand's signature for round ${r.round}, fetched from drand just now, with the randomness the contract stored.`, r.randomness);
   r.picks.forEach((p, i) =>
     r.values[i] === `0x${'00'.repeat(32)}`
-      ? item('Provider', 'Left out', `${short(p.provider)} did not reveal value ${p.seq} at least 5 s before the round, so it counts as zero. A late value can never change a result.`)
+      ? item('Provider', 'Left out', `${short(p.provider)} did not reveal value ${p.seq} at least 4 s before the round, so it counts as zero. A late value can never change a result.`)
       : item('Provider', `Value ${p.seq} of its list`, `From ${short(p.provider)}, revealed in time. The contract only accepted it because its hash equals the provider's previous value.`, r.values[i]),
   );
   item('Result', r.matches, 'Recomputes keccak256 of the round\'s randomness, the provider values and the request id, and compares it with the stored result.', r.result);

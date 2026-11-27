@@ -1,4 +1,5 @@
 name = "qtumd-bot"
+account_id = "0ced8e5cafce7bb8aba5364972f62e52"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
@@ -10,8 +11,9 @@ crons = ["* * * * *"]
 
 [vars]
 RPC_URL = "https://evm-testnet.qore.host"
+WS_URL = "https://evm-ws-testnet.qore.host"
 REST_URL = "https://api-testnet.qore.host"
-QTUMD = "0xCF3C7f01F1208ac3187045e99278799ddA0db7B4"
+QTUMD = "0x153a8E616B44625E2a95476298a54269A97a89CA"
 PROVIDERS = "0x066501a147bF2C161B2B957d1201BAFf8e34caF9"
 BOT = "0x73eB23E8F18143691F60F0fF2f3edF85CA5463A2"
 BOT_COSMOS = "qor1w04j8683s9pkj8mq7rlj70klsh99gcazleuk7j"
@@ -34,13 +36,15 @@ id = "910ebeae9f124a289fb644009226dc39"
 # cannot stop both providers. Deploy with `--env reveal`.
 [env.reveal]
 name = "qtumd-reveal"
-workers_dev = true
+account_id = "58110196117bbb25dfebf771493da5dd"
+workers_dev = false
 preview_urls = false
 
 [env.reveal.vars]
 RPC_URL = "https://evm-testnet.qore.host"
+WS_URL = "https://evm-ws-testnet.qore.host"
 REST_URL = "https://api-testnet.qore.host"
-QTUMD = "0xCF3C7f01F1208ac3187045e99278799ddA0db7B4"
+QTUMD = "0x153a8E616B44625E2a95476298a54269A97a89CA"
 PROVIDERS = "0x3384dEb6de3F86eAE7da63fab5C2F712051882A3"
 BOT = "0x12894825457E645A74B7baDe4d3E4ca97661C97f"
 BOT_COSMOS = "qor1z2y5sf290ej95a9hht0y60jv49mxrjtl2df9mv"
@@ -53,4 +57,4 @@ class_name = "Bot"
 
 [[env.reveal.kv_namespaces]]
 binding = "CHAINS"
-id = "set-after-creating-on-account-2"
+id = "615f5c81479e4a8da57c2e22df9aba02"

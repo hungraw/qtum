@@ -37,6 +37,7 @@ contract Consumer is IQtumdConsumer {
 
 contract QtumdTest is Test {
     uint256 constant FEE = 0.01 ether;
+    uint256 constant GAS_PRICE = 150 gwei;
     MockPQC constant VERIFY = MockPQC(address(0x0A01));
     MockPQC constant KEYS = MockPQC(address(0x0A02));
     address constant ADMIN = address(0xAD);
@@ -57,7 +58,7 @@ contract QtumdTest is Test {
         vm.etch(address(KEYS), type(MockPQC).runtimeCode);
         p1 = vm.parseJsonAddress(json, ".providers[0].address");
         p2 = vm.parseJsonAddress(json, ".providers[1].address");
-        deployCodeTo("Qtumd.sol:Qtumd", abi.encode(FEE, ADMIN, _both()), vm.parseJsonAddress(json, ".qtumd"));
+        deployCodeTo("Qtumd.sol:Qtumd", abi.encode(FEE, GAS_PRICE, ADMIN, _both()), vm.parseJsonAddress(json, ".qtumd"));
         q = Qtumd(vm.parseJsonAddress(json, ".qtumd"));
         app = new Consumer();
 
@@ -71,7 +72,7 @@ contract QtumdTest is Test {
         round = uint64(vm.parseJsonUint(json, ".expected.round"));
         roundSig = vm.parseJsonBytes(json, ".rounds[3].signature");
         // drand schedules round r at genesis + (r - 1) * 3. A request 8 s before that targets `round`,
-        // and reveals count until 5 s before it.
+        // and reveals count until 4 s before it.
         roundTime = DrandEvmnet.GENESIS + (round - 1) * 3;
         vm.warp(roundTime - 8);
         vm.deal(address(this), 10 ether);
@@ -97,7 +98,7 @@ contract QtumdTest is Test {
     function _request(uint32 gas) internal returns (uint256) {
         _register(0);
         _register(1);
-        return app.ask{value: FEE}(q, gas);
+        return app.ask{value: FEE + gas * GAS_PRICE}(q, gas);
     }
 
     function _revealBoth() internal {
@@ -122,7 +123,8 @@ contract QtumdTest is Test {
         assertEq(uint256(status), uint256(Qtumd.Status.Fulfilled));
         assertEq(result, vm.parseJsonBytes32(json, ".expected.result"));
         assertEq(app.result(), result);
-        assertEq(q.owed(address(0xBEEF)), FEE);
+        // 100,000 callback gas at 150 gwei is 0.015 QOR on top of the fee, paid to whoever fulfils.
+        assertEq(q.owed(address(0xBEEF)), 0.025 ether);
     }
 
     function test_anchorNeedsTheProvidersSignature() public {
@@ -170,24 +172,24 @@ contract QtumdTest is Test {
         assertEq(q.revealedValue(p1, 2), _value(0, 2));
     }
 
-    /// Every second of the round's 3 s cycle: the round is 7 to 10 s after the request, never out yet.
+    /// Every second of the round's 3 s cycle: the round is 6 to 9 s after the request, never out yet.
     function test_requestTargetsARoundNotYetOut() public {
         _register(0);
         _register(1);
         for (uint256 t = roundTime - 8; t < roundTime - 5; t++) {
             vm.warp(t);
             uint256 at = DrandEvmnet.roundTime(q.getRequest(app.ask{value: FEE}(q, 0)).round);
-            assertGt(at, t + 7);
-            assertLe(at, t + 10);
+            assertGt(at, t + 6);
+            assertLe(at, t + 9);
         }
     }
 
     function test_lateRevealIsLeftOut() public {
         uint256 id = _request(0);
         // Exactly at the deadline still counts; one second later does not.
-        vm.warp(roundTime - 5);
-        q.reveal(p1, _value(0, 1));
         vm.warp(roundTime - 4);
+        q.reveal(p1, _value(0, 1));
+        vm.warp(roundTime - 3);
         q.reveal(p2, _value(1, 1));
         _deliverAndWait();
         q.fulfil(id);
@@ -204,12 +206,12 @@ contract QtumdTest is Test {
         q.fulfil(id);
 
         q.deliverRound(round, roundSig);
-        vm.warp(roundTime - 5);
+        vm.warp(roundTime - 4);
         vm.expectRevert(Qtumd.TooEarly.selector);
         q.fulfil(id);
 
         // Nobody revealed: the result still comes, from drand alone.
-        vm.warp(roundTime - 4);
+        vm.warp(roundTime - 3);
         q.fulfil(id);
         vm.expectRevert(Qtumd.NotPending.selector);
         q.fulfil(id);
@@ -249,6 +251,9 @@ contract QtumdTest is Test {
         vm.expectRevert(abi.encodeWithSelector(Qtumd.ProviderUnavailable.selector, a[1]));
         q.requestWith{value: FEE}(a, 0, 0);
 
+        vm.expectRevert(Qtumd.WrongFee.selector);
+        q.request{value: FEE}(100_000, 0);
+
         uint32 tooHigh = q.MAX_CALLBACK_GAS() + 1;
         vm.expectRevert(Qtumd.CallbackGasTooHigh.selector);
         q.request{value: FEE}(tooHigh, 0);
@@ -287,6 +292,10 @@ contract QtumdTest is Test {
         KEYS.setKey(ADMIN, hex"aa", true);
         VERIFY.addValid(hex"aa", hex"01", q.defaultsMessage(one, 0));
 
+        address[] memory unregistered = new address[](1);
+        unregistered[0] = p2;
+        vm.expectRevert(abi.encodeWithSelector(Qtumd.ProviderUnavailable.selector, p2));
+        q.proposeDefaults(unregistered, hex"01");
         vm.expectRevert(Qtumd.BadSignature.selector);
         q.proposeDefaults(one, hex"02");
         q.proposeDefaults(one, hex"01");
