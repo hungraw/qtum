@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { bytesToHex, createPublicClient, encodeFunctionData, hexToBytes, http, parseEventLogs } from 'viem';
+import { bytesToHex, createPublicClient, encodeFunctionData, hexToBytes, http, parseEther, parseEventLogs } from 'viem';
 import { abi, testnet, fetchRound, roundAt, Status } from '../../js/src/index.js';
 import { valueAt, kvCheckpoints, metaKey } from './chain.js';
 import { loadSigner, signTransaction } from './signer.js';
@@ -7,17 +7,21 @@ import { openWindow, windowStatus } from './window.js';
 import { nextTick } from './timing.js';
 import signerWasm from './signer.wasm';
 
-const GAS = { deliverRound: 260_000n, reveal: 90_000n, fulfil: 160_000n, request: 200_000n };
-const SCAN_LIMIT = 25;
-// Requests made since the last tick; a burst larger than this is picked up a tick later.
+const GAS = { deliverRound: 260_000n, reveal: 90_000n, fulfil: 160_000n, request: 200_000n, expire: 120_000n, withdraw: 60_000n };
+// Requests read per tick. Each one costs CPU to decode, and the free plan allows 10 ms.
+const MAX_READS = 40;
+// New requests looked for past the last known count; a bigger burst is picked up a tick later.
 const LOOKAHEAD = 5;
 const MAX_SENDS = 30;
 const ROLL_COOLDOWN_MS = 60_000;
-const RENEW_EVERY_TICKS = 20;
+const SLOW_EVERY_TICKS = 20;
+// A request still open this many rounds after its round is waiting on someone else's provider: check it only on slow ticks.
+const PARK_AFTER_ROUNDS = 20;
+const EXPIRY = 1200;
 const WINDOW = { blocks: 17_280, maxTxs: 1000, maxValue: '5000000' };
 const ZERO = `0x${'00'.repeat(32)}`;
 
-/** The one bot instance. It ticks just after every drand round and is the only sender, so nonces never clash. */
+/** The one bot instance. It ticks just before every drand round and is the only sender, so nonces never clash. */
 export class Bot extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -31,6 +35,10 @@ export class Bot extends DurableObject {
     this.queue = Promise.resolve();
     this.ticks = 0;
     this.count = 0;
+    // Known from the last tick, so a roll can send without first asking the chain.
+    this.nonce = null;
+    this.gasPrice = null;
+    this.fee = null;
   }
 
   /** Runs one sender at a time. */
@@ -52,6 +60,7 @@ export class Bot extends DurableObject {
     try {
       await this.exclusive(() => this.tick());
     } catch (e) {
+      this.nonce = null;
       console.log('tick failed:', e.shortMessage ?? e.message);
     }
     await this.ctx.storage.setAlarm(nextTick(Date.now()));
@@ -62,13 +71,19 @@ export class Bot extends DurableObject {
    * about to appear (or older), waits for drand and sends the round and the fulfils in the same batch.
    */
   async tick() {
-    if (this.ticks++ % RENEW_EVERY_TICKS === 0 && (await this.renewWindow())) return;
+    const slow = this.ticks++ % SLOW_EVERY_TICKS === 0;
+    if (slow && (await this.upkeep())) return;
+
+    const upcoming = roundAt(Date.now() / 1000 + 1);
+    const seen = (await this.ctx.storage.get('seen')) ?? 0;
+    const open = (await this.ctx.storage.get('open')) ?? [];
+    const ids = [];
+    for (let id = seen + 1; id <= this.count + LOOKAHEAD; id++) ids.push(id);
+    for (const [id, round] of open) if (slow || round + PARK_AFTER_ROUNDS > upcoming) ids.push(id);
+    ids.splice(MAX_READS);
 
     // One batched call: every RPC round trip costs most of a second.
     const address = this.env.BOT;
-    let next = (await this.ctx.storage.get('next')) ?? 1;
-    const ids = [];
-    for (let id = next; id <= this.count + LOOKAHEAD && ids.length < SCAN_LIMIT; id++) ids.push(id);
     const [count, mined, nonce, gasPrice, states, requests] = await Promise.all([
       this.read('requestCount'),
       this.client.getTransactionCount({ address, blockTag: 'latest' }),
@@ -78,14 +93,18 @@ export class Bot extends DurableObject {
       Promise.all(ids.map((id) => this.read('getRequest', [BigInt(id)]))),
     ]);
     this.count = Number(count);
+    this.gasPrice = gasPrice;
     // Last tick's transactions are still waiting; acting on old state would send them twice.
     if (nonce > mined) return;
+    this.nonce = nonce;
 
-    const known = requests.map((r, i) => ({ ...r, id: ids[i] })).filter((r) => r.id <= this.count);
-    const settled = known.findIndex((r) => r.status === Status.Pending);
-    const moved = settled === -1 ? known.length : settled;
-    if (moved) await this.ctx.storage.put('next', (next += moved));
-    const pending = known.filter((r) => r.status === Status.Pending);
+    const read = requests.map((r, i) => ({ ...r, id: ids[i] })).filter((r) => r.id <= this.count);
+    const pending = read.filter((r) => r.status === Status.Pending);
+    const unread = open.filter(([id]) => !ids.includes(id));
+    await this.ctx.storage.put({
+      seen: Math.max(seen, ...read.map((r) => r.id)),
+      open: [...unread, ...pending.map((r) => [r.id, Number(r.round)])],
+    });
     if (!pending.length) return;
 
     const revealed = new Map(this.ours.map((p, i) => [p.toLowerCase(), states[i][1]]));
@@ -104,8 +123,8 @@ export class Bot extends DurableObject {
       }
     }
 
-    const upcoming = roundAt(Date.now() / 1000 + 1);
-    const ready = pending.filter((r) => Number(r.round) <= upcoming && r.picks.every((p) => revealed.get(p.provider.toLowerCase()) >= p.seq));
+    const isRevealed = (r) => r.picks.every((p) => revealed.get(p.provider.toLowerCase()) >= p.seq);
+    const ready = pending.filter((r) => Number(r.round) <= upcoming && isRevealed(r));
     for (const round of new Set(ready.map((r) => r.round))) {
       const signature = await waitForRound(round);
       if (!signature) continue;
@@ -113,14 +132,21 @@ export class Bot extends DurableObject {
       txs.push(['deliverRound', [round, signature]]);
       for (const r of ready.filter((r) => r.round === round)) txs.push(['fulfil', [BigInt(r.id)], GAS.fulfil + BigInt(r.callbackGas)]);
     }
+    // A provider never revealed: close the request so the requester gets the fee back. The margin covers block-time lag.
+    for (const r of pending) if (!isRevealed(r) && Number(r.round) + EXPIRY + 5 < upcoming) txs.push(['expire', [BigInt(r.id)]]);
 
-    // One batch in nonce order: reveals and the round execute before the fulfils that need them, usually in one block.
-    const sent = await Promise.allSettled(txs.slice(0, MAX_SENDS).map(([fn, args, gas], i) => this.send(fn, args, { nonce: nonce + i, gasPrice, gas })));
-    sent.forEach((s, i) => s.status === 'rejected' && console.log(txs[i][0], 'failed:', s.reason.shortMessage ?? s.reason.message));
+    await this.sendAll(txs.slice(0, MAX_SENDS));
   }
 
-  async send(functionName, args, { nonce, gasPrice, gas = GAS[functionName], value = 0n }) {
-    const tx = { type: 'legacy', chainId: testnet.id, nonce, gasPrice, gas, to: this.env.QTUMD, value, data: encodeFunctionData({ abi, functionName, args }) };
+  /** One batch in nonce order: reveals and the round execute before the fulfils that need them, usually in one block. */
+  async sendAll(txs) {
+    const sent = await Promise.allSettled(txs.map(([fn, args, gas], i) => this.send(fn, args, { nonce: this.nonce + i, gas })));
+    sent.forEach((s, i) => s.status === 'rejected' && console.log(txs[i][0], 'failed:', s.reason.shortMessage ?? s.reason.message));
+    this.nonce = sent.every((s) => s.status === 'fulfilled') ? this.nonce + txs.length : null;
+  }
+
+  async send(functionName, args, { nonce, gas = GAS[functionName], value = 0n }) {
+    const tx = { type: 'legacy', chainId: testnet.id, nonce, gasPrice: this.gasPrice, gas, to: this.env.QTUMD, value, data: encodeFunctionData({ abi, functionName, args }) };
     return this.client.request({ method: 'eth_sendRawTransaction', params: [signTransaction(this.signer, this.key, tx)] });
   }
 
@@ -136,13 +162,24 @@ export class Bot extends DurableObject {
     return valueAt(index, list.at, (v, times) => bytesToHex(this.signer.keccakTimes(hexToBytes(v), times)));
   }
 
-  /** Opens a fresh window when the current one is close to running out. True if it did. */
-  async renewWindow() {
-    const w = await windowStatus(this.env);
-    const fee = await this.read('fee');
+  /**
+   * About once a minute: opens a fresh window before the current one runs low, and takes back the fees the bot
+   * earned by fulfilling. True if it sent something, so this tick does nothing else.
+   */
+  async upkeep() {
+    const [w, fee, owed] = await Promise.all([windowStatus(this.env), this.read('fee'), this.read('owed', [this.env.BOT])]);
+    this.fee = fee;
     const low = !w.live || Number(w.remaining_blocks) < 900 || Number(w.remaining_txs) < 50 || BigInt(w.remaining_value) * 10n ** 12n < 20n * fee;
-    if (!low) return false;
-    console.log('window opened', await openWindow(this.env, this.signer, { ...WINDOW, targets: [this.env.QTUMD] }));
+    if (low) {
+      console.log('window opened', await openWindow(this.env, this.signer, { ...WINDOW, targets: [this.env.QTUMD] }));
+      this.nonce = null;
+      return true;
+    }
+    if (owed < parseEther('1')) return false;
+    const [nonce, gasPrice] = await Promise.all([this.client.getTransactionCount({ address: this.env.BOT, blockTag: 'pending' }), this.client.getGasPrice()]);
+    this.nonce = nonce;
+    this.gasPrice = gasPrice;
+    await this.sendAll([['withdraw', []]]);
     return true;
   }
 
@@ -157,12 +194,15 @@ export class Bot extends DurableObject {
     await this.ctx.storage.put(day, used + 1);
 
     const hash = await this.exclusive(async () => {
-      const [fee, nonce, gasPrice] = await Promise.all([
-        this.read('fee'),
-        this.client.getTransactionCount({ address: this.env.BOT, blockTag: 'pending' }),
-        this.client.getGasPrice(),
-      ]);
-      return this.send('request', [this.ours, 0, tag], { nonce, gasPrice, value: fee });
+      if (this.nonce === null || this.fee === null) {
+        const address = this.env.BOT;
+        [this.nonce, this.gasPrice, this.fee] = await Promise.all([this.client.getTransactionCount({ address, blockTag: 'pending' }), this.client.getGasPrice(), this.read('fee')]);
+      }
+      const nonce = this.nonce++;
+      return this.send('request', [this.ours, 0, tag], { nonce, value: this.fee }).catch((e) => {
+        this.nonce = null;
+        throw e;
+      });
     });
     const receipt = await this.client.waitForTransactionReceipt({ hash, pollingInterval: 300 });
     if (receipt.status !== 'success') return { status: 502, error: 'request failed' };

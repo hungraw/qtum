@@ -9,6 +9,8 @@ export const abi = parseAbi([
   'function providers(address) view returns (bytes32 head, uint64 revealed, uint64 bound, uint64 nonce, bool dead)',
   'function revealedValue(address, uint64) view returns (bytes32)',
   'function drandRandomness(uint64) view returns (bytes32)',
+  'function owed(address) view returns (uint256)',
+  'function EXPIRY() view returns (uint64)',
   'function anchorMessage(address provider, bytes32 anchor, uint64 nonce) view returns (bytes)',
   'function resultOf(uint256 id) view returns (uint8 status, bytes32 result)',
   'function getRequest(uint256 id) view returns (Request)',
@@ -36,6 +38,8 @@ export const TESTNET_QTUMD = '0x092f9764244b70231f78F1daDE1bbfF81b2EDd8C';
 
 export const DRAND = {
   url: 'https://api.drand.sh/v2/beacons/evmnet',
+  // Same beacon, other relays; api3 often serves a new round half a second sooner.
+  mirrors: ['https://api.drand.sh/v2/beacons/evmnet', 'https://api3.drand.sh/v2/beacons/evmnet'],
   genesis: 1727521075,
   period: 3,
 };
@@ -43,12 +47,14 @@ export const DRAND = {
 export const roundAt = (unixSeconds) => Math.floor((unixSeconds - DRAND.genesis) / DRAND.period) + 1;
 export const roundTime = (round) => DRAND.genesis + (Number(round) - 1) * DRAND.period;
 
-/** drand's stamp for `round`, or null if the round has not happened yet. */
-export async function fetchRound(round) {
-  const res = await fetch(`${DRAND.url}/rounds/${round}`);
-  if (!res.ok) return null;
-  const { signature } = await res.json();
-  return `0x${signature}`;
+/** drand's stamp for `round` from the first relay that has it, or null if none has it yet. */
+export async function fetchRound(round, urls = DRAND.mirrors) {
+  const one = async (url) => {
+    const res = await fetch(`${url}/rounds/${round}`);
+    if (!res.ok) throw new Error(`${res.status}`);
+    return `0x${(await res.json()).signature}`;
+  };
+  return Promise.any(urls.map(one)).catch(() => null);
 }
 
 /** Sends a request and returns its id and target round. Providers are sorted as the contract requires. */
