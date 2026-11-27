@@ -12,7 +12,7 @@ const dep = JSON.parse(readFileSync(new URL('../deployments/testnet.json', impor
 const abi = (n) => JSON.parse(readFileSync(new URL(`../out/${n}.sol/${n}.json`, import.meta.url))).abi;
 const DRAND = 'https://api.drand.sh/v2/beacons/evmnet/rounds';
 const GENESIS = 1727521075;
-const deadline = (round) => GENESIS + (Number(round) - 1) * 3 - 4;
+const deadline = (round) => GENESIS + (Number(round) - 1) * 3 - 3;
 const sleep = (ms) => new Promise((s) => setTimeout(s, ms));
 
 const { mnemonic } = await loadAccount();

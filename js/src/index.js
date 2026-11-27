@@ -5,6 +5,7 @@ export const abi = parseAbi([
   'struct Request { address requester; uint64 round; uint32 callbackGas; uint8 status; bytes32 result; Pick[] picks; }',
   'function fee() view returns (uint256)',
   'function quote(uint32 callbackGas) view returns (uint256)',
+  'function firstWithTag(bytes32 tag) view returns (uint256)',
   'function requestCount() view returns (uint256)',
   'function currentRound() view returns (uint64)',
   'function providers(address) view returns (bytes32 head, uint64 revealed, uint64 bound, uint64 nonce)',
@@ -23,7 +24,7 @@ export const abi = parseAbi([
   'function deliverRound(uint64 round, bytes signature)',
   'function fulfil(uint256 id)',
   'function withdraw()',
-  'event Requested(uint256 indexed id, address indexed requester, uint64 round, bytes32 tag)',
+  'event Requested(uint256 indexed id, address indexed requester, uint64 round, bytes32 indexed tag)',
   'event Fulfilled(uint256 indexed id, bytes32 result, uint256 counted, bool callbackOk)',
 ]);
 
@@ -37,7 +38,7 @@ export const testnet = defineChain({
   rpcUrls: { default: { http: ['https://evm-testnet.qore.host'] } },
 });
 
-export const TESTNET_QTUMD = '0x153a8E616B44625E2a95476298a54269A97a89CA';
+export const TESTNET_QTUMD = '0x5Fa6b75192294aceA55baAF128A9Dae43FE49984';
 
 export const DRAND = {
   url: 'https://api.drand.sh/v2/beacons/evmnet',
@@ -50,13 +51,13 @@ export const DRAND = {
 export const roundAt = (unixSeconds) => Math.floor((unixSeconds - DRAND.genesis) / DRAND.period) + 1;
 export const roundTime = (round) => DRAND.genesis + (Number(round) - 1) * DRAND.period;
 // Same rule as the contract: a reveal counts if its block is stamped at least LAG_MARGIN seconds before the round.
-export const LAG_MARGIN = 4;
+export const LAG_MARGIN = 3;
 export const revealDeadline = (round) => roundTime(round) - LAG_MARGIN;
 
 /** drand's stamp for `round` from the first relay that has it, or null if none has it yet. */
 export async function fetchRound(round, urls = DRAND.mirrors) {
   const one = async (url) => {
-    const res = await fetch(`${url}/rounds/${round}`);
+    const res = await fetch(`${url}/rounds/${round}`, { signal: AbortSignal.timeout(1000) });
     if (!res.ok) throw new Error(`${res.status}`);
     return `0x${(await res.json()).signature}`;
   };

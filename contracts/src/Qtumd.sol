@@ -20,11 +20,13 @@ contract Qtumd {
     }
 
     /// `head` is the provider's last revealed value (or its anchor). The next reveal must hash to it.
+    /// `boundUntil` is the reveal deadline of the latest request tied to one of its values.
     struct Provider {
         bytes32 head;
         uint64 revealed;
         uint64 bound;
         uint64 nonce;
+        uint64 boundUntil;
     }
 
     struct Pick {
@@ -42,9 +44,9 @@ contract Qtumd {
     }
 
     /// A transaction can land in a block up to about 2 s after the block's timestamp (1.85 s at most over 100
-    /// measured), and up to about 4 s in a slow block. Anything that must happen before a round is out happens
-    /// this many seconds before it by block time.
-    uint64 public constant LAG_MARGIN = 4;
+    /// measured). Anything that must happen before a round is out happens this many seconds before it by block
+    /// time. A slower block can let a provider choose between two results; see docs/protocol.md.
+    uint64 public constant LAG_MARGIN = 3;
     /// Seconds providers have to reveal after a request lands, at least.
     uint64 public constant REVEAL_WINDOW = 2;
     uint256 public constant MAX_PROVIDERS = 4;
@@ -64,6 +66,8 @@ contract Qtumd {
     mapping(uint64 => bytes32) public drandRandomness;
     mapping(address => uint256) public owed;
     mapping(uint256 => Request) internal requests;
+    /// The first request made with each tag. A giveaway rolled again with the same list shows up here.
+    mapping(bytes32 => uint256) public firstWithTag;
 
     address[] internal defaults;
     address[] internal nextDefaults;
@@ -73,7 +77,7 @@ contract Qtumd {
     event AnchorSet(address indexed provider, bytes32 anchor, uint64 nonce);
     event Revealed(address indexed provider, uint64 seq, bytes32 value);
     event RoundDelivered(uint64 indexed round, bytes32 randomness);
-    event Requested(uint256 indexed id, address indexed requester, uint64 round, bytes32 tag);
+    event Requested(uint256 indexed id, address indexed requester, uint64 round, bytes32 indexed tag);
     event Fulfilled(uint256 indexed id, bytes32 result, uint256 counted, bool callbackOk);
     event DefaultsProposed(address[] providers, uint256 at);
     event DefaultsSet(address[] providers);
@@ -123,7 +127,12 @@ contract Qtumd {
     /// Anyone may submit; the provider's post-quantum signature is the authorisation.
     function setAnchor(address provider, bytes32 anchor, bytes calldata signature) external {
         Provider storage p = providers[provider];
-        if (p.bound > p.revealed) revert HasPendingRequests();
+        if (p.bound > p.revealed) {
+            // Unrevealed bound values can be skipped once none of them can count any more, so a used-up list
+            // never locks a provider out. They count as zero.
+            if (block.timestamp <= p.boundUntil) revert HasPendingRequests();
+            p.revealed = p.bound;
+        }
         bytes memory key = QorePQC.keyOf(provider);
         if (key.length == 0) revert NoPostQuantumKey();
         if (!QorePQC.verify(key, signature, anchorMessage(provider, anchor, p.nonce))) revert BadSignature();
@@ -177,14 +186,19 @@ contract Qtumd {
         r.round = DrandEvmnet.roundAt(block.timestamp + LAG_MARGIN + REVEAL_WINDOW) + 1;
         r.callbackGas = callbackGas;
         r.status = Status.Pending;
+        uint64 deadline = uint64(revealDeadline(r.round));
 
         for (uint256 i; i < chosen.length; i++) {
             Provider storage p = providers[chosen[i]];
             if (p.nonce == 0) revert ProviderUnavailable(chosen[i]);
-            uint64 seq = p.revealed + 1;
-            if (p.bound < seq) p.bound = seq;
+            // A fresh value for every request: a value already sent in a pending reveal can be read from the
+            // mempool, and a request placed before that reveal would be tied to a value its sender knows.
+            uint64 seq = (p.bound > p.revealed ? p.bound : p.revealed) + 1;
+            p.bound = seq;
+            p.boundUntil = deadline;
             r.picks.push(Pick(chosen[i], seq));
         }
+        if (tag != 0 && firstWithTag[tag] == 0) firstWithTag[tag] = id;
         emit Requested(id, msg.sender, r.round, tag);
     }
 

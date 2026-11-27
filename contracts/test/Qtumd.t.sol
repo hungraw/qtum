@@ -72,7 +72,7 @@ contract QtumdTest is Test {
         round = uint64(vm.parseJsonUint(json, ".expected.round"));
         roundSig = vm.parseJsonBytes(json, ".rounds[3].signature");
         // drand schedules round r at genesis + (r - 1) * 3. A request 8 s before that targets `round`,
-        // and reveals count until 4 s before it.
+        // and reveals count until 3 s before it.
         roundTime = DrandEvmnet.GENESIS + (round - 1) * 3;
         vm.warp(roundTime - 8);
         vm.deal(address(this), 10 ether);
@@ -150,14 +150,20 @@ contract QtumdTest is Test {
         _register(0);
     }
 
+    /// A provider can change its list only once no value tied to a request can still count, then the skipped
+    /// value counts as zero and the new list starts after it.
     function test_noAnchorChangeWhileRequestsWait() public {
-        uint256 id = _request(0);
+        _request(0);
+        vm.warp(roundTime - 3);
         vm.expectRevert(Qtumd.HasPendingRequests.selector);
         q.setAnchor(p1, bytes32(_p(0, "setSecond.anchor")), _p(0, "setSecond.signature"));
 
-        q.reveal(p1, _value(0, 1));
+        vm.warp(roundTime - 2);
         q.setAnchor(p1, bytes32(_p(0, "setSecond.anchor")), _p(0, "setSecond.signature"));
-        assertEq(uint256(q.getRequest(id).status), uint256(Qtumd.Status.Pending));
+        uint256 next = app.ask{value: FEE}(q, 0);
+        assertEq(q.getRequest(next).picks[0].seq, 2);
+        q.reveal(p1, vm.parseJsonBytes32(json, ".providers[0].second[1]"));
+        assertEq(q.revealedValue(p1, 2), vm.parseJsonBytes32(json, ".providers[0].second[1]"));
     }
 
     function test_revealMustBeTheNextValue() public {
@@ -172,24 +178,24 @@ contract QtumdTest is Test {
         assertEq(q.revealedValue(p1, 2), _value(0, 2));
     }
 
-    /// Every second of the round's 3 s cycle: the round is 6 to 9 s after the request, never out yet.
+    /// Every second of the round's 3 s cycle: the round is 5 to 8 s after the request, never out yet.
     function test_requestTargetsARoundNotYetOut() public {
         _register(0);
         _register(1);
         for (uint256 t = roundTime - 8; t < roundTime - 5; t++) {
             vm.warp(t);
             uint256 at = DrandEvmnet.roundTime(q.getRequest(app.ask{value: FEE}(q, 0)).round);
-            assertGt(at, t + 6);
-            assertLe(at, t + 9);
+            assertGt(at, t + 5);
+            assertLe(at, t + 8);
         }
     }
 
     function test_lateRevealIsLeftOut() public {
         uint256 id = _request(0);
         // Exactly at the deadline still counts; one second later does not.
-        vm.warp(roundTime - 4);
-        q.reveal(p1, _value(0, 1));
         vm.warp(roundTime - 3);
+        q.reveal(p1, _value(0, 1));
+        vm.warp(roundTime - 2);
         q.reveal(p2, _value(1, 1));
         _deliverAndWait();
         q.fulfil(id);
@@ -206,23 +212,36 @@ contract QtumdTest is Test {
         q.fulfil(id);
 
         q.deliverRound(round, roundSig);
-        vm.warp(roundTime - 4);
+        vm.warp(roundTime - 3);
         vm.expectRevert(Qtumd.TooEarly.selector);
         q.fulfil(id);
 
         // Nobody revealed: the result still comes, from drand alone.
-        vm.warp(roundTime - 3);
+        vm.warp(roundTime - 2);
         q.fulfil(id);
         vm.expectRevert(Qtumd.NotPending.selector);
         q.fulfil(id);
     }
 
-    function test_requestAfterRevealUsesTheNextValue() public {
+    /// Two requests never share a value, revealed or not: a pending reveal can be read from the mempool.
+    function test_everyRequestGetsAFreshValue() public {
         uint256 first = _request(0);
-        _revealBoth();
         uint256 second = app.ask{value: FEE}(q, 0);
+        _revealBoth();
+        uint256 third = app.ask{value: FEE}(q, 0);
         assertEq(q.getRequest(first).picks[0].seq, 1);
         assertEq(q.getRequest(second).picks[0].seq, 2);
+        assertEq(q.getRequest(third).picks[0].seq, 3);
+    }
+
+    function test_firstRequestWithATagIsKept() public {
+        _register(0);
+        _register(1);
+        uint256 first = q.request{value: FEE}(0, keccak256("list"));
+        q.request{value: FEE}(0, keccak256("list"));
+        q.request{value: FEE}(0, 0);
+        assertEq(q.firstWithTag(keccak256("list")), first);
+        assertEq(q.firstWithTag(0), 0);
     }
 
     function test_deliverRejectsAWrongStamp() public {

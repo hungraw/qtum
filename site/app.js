@@ -86,7 +86,7 @@ async function run(tag, strip, status, shown) {
   const res = await fetch(`${BOT}/roll`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tag }) });
   const body = await res.json().catch(() => ({ error: 'the bot did not answer' }));
   if (!res.ok) throw new Error(body.error);
-  const receipt = await publicClient.waitForTransactionReceipt({ hash: body.hash, pollingInterval: 300 });
+  const receipt = await publicClient.waitForTransactionReceipt({ hash: body.hash, pollingInterval: 200 });
   const [event] = parseEventLogs({ abi, logs: receipt.logs, eventName: 'Requested' });
   if (!event) throw new Error('the request failed');
   const { id, round } = event.args;
@@ -95,7 +95,7 @@ async function run(tag, strip, status, shown) {
   // The chain part is read while waiting, so only drand is left once the round is out.
   let inputs = null;
   let own = null;
-  for (const started = Date.now(); Date.now() - started < 180_000; await sleep(own ? 500 : 150)) {
+  for (const started = Date.now(); Date.now() - started < 180_000; await sleep(own ? 200 : 150)) {
     const wait = Math.ceil(roundTime(round) - Date.now() / 1000);
     if (wait > 0) {
       show(1);

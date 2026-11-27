@@ -3,16 +3,18 @@
 A Cloudflare Worker that keeps Qtum'd moving. It has no special powers: everything it does, anyone can do.
 
 - **Requests pushed by the chain.** The bot keeps a WebSocket subscription to Qtumd's `Requested` events, so it reveals its providers' values about a block after any request, from our site or any contract.
-- **Two ticks per drand round.** A Durable Object also wakes 0.6 s before each round and half a round later, which covers anything missed while the WebSocket is down. When a request's round appears, it sends the round and the fulfil in one batch. Waiting for drand happens outside the send lock, so a demo roll is never held up behind it.
-- **`POST /roll`** is the no-wallet demo: the bot makes the request for a visitor, with its reveals in the same batch so they land in the same block. It returns the tx hash; the site reads the receipt and works out the number itself as soon as the round is out. One per visitor per minute, `DAILY_ROLLS` a day.
-- **`GET /status`** shows the biggest block-time lag the bot has seen since it started, and restarts the schedule if it ever stopped.
+- **Two ticks per drand round while a request is open**, 0.6 s before each round and half a round later; every 6 s when nothing is open, which only backs up the WebSocket. When a request's round appears, the bot polls drand from 0.25 s after the round's time and sends the round and the fulfil in one batch. Waiting for drand happens outside the send lock, so a demo roll is never held up behind it.
+- **Transactions go out over the open WebSocket** as one ordered batch (no new connection to set up; a fresh https connection took 0.8 to 2.4 s), with http as the fallback. The WebSocket is pinged every 30 s and replaced if it goes quiet.
+- **Nonces in memory.** The bot is the only sender for its account, so it keeps working while its last transactions wait for a block. After a restart it waits for them, for 30 s at most.
+- **`POST /roll`** is the no-wallet demo: the bot makes the request for a visitor and returns the tx hash; the site reads the receipt and works out the number itself as soon as the round is out. Its reveals follow about a block later, pushed like any request: sent with the request, they could be read from the mempool and used by someone else's request placed first. One roll per visitor a minute and 300 a day; the Worker turns most repeats away before they reach the Durable Object (Cloudflare's limit there is approximate), and the object enforces both limits exactly.
+- **`GET /status`** shows the biggest block-time lag the bot has seen since it started, and restarts the schedule if it ever stopped. The Worker keeps the answer for 5 s, so polling it costs the object little.
 - **Its own EVM window.** About once a minute it checks its window and opens a new one before blocks, txs or value run low. That tx needs an ML-DSA-87 signature, which takes about 11 ms in JavaScript, over the free plan's 10 ms of CPU. So signing (ML-DSA-87 and secp256k1) and list hashing run in WebAssembly, built from `signer/`.
 - The cron trigger only restarts the schedule if it ever stopped.
 
 ## Free plan budget (per day)
 | Limit | Free | Used |
 |---|---|---|
-| Durable Object requests | 100,000 | about 59,500 (57,600 alarms, 1,440 cron, rolls) |
+| Durable Object requests | 100,000 | about 15,000 idle (alarms every 6 s, cron), up to 59,000 if a request were open all day |
 | Rows written | 100,000 | about 64,000 (one per alarm, state at most once a minute, one per roll) |
 | Duration | 13,000 GB-s | at most 10,800: the WebSocket keeps the one object awake all day (128 MB x 86,400 s) |
 | CPU per invocation | 10 ms | ML-DSA signing and list hashing run in WebAssembly |
