@@ -33,6 +33,7 @@ cd signer && cargo build --release --target wasm32-unknown-unknown && cp target/
 ## Tools
 - `node script/lag.mjs <csv>` logs how far each block's timestamp is behind real time. Rows with a slow round trip or skipped block numbers are the RPC node lagging, not the chain.
 - `node script/roll-timing.mjs [rolls] [bot url]` times demo rolls the way the site does them.
+- `node script/usage.mjs [hours]` prints Cloudflare usage against the free daily limits, using the wrangler login. Under 24 hours it also scales the figures up to a day.
 
 ## Providers
 `node script/setup-provider.mjs <index> [length]` makes a provider list (21,000,000 values by default), keeps every 100th value for the bot, and registers the list's end on chain with the provider's ML-DSA-87 signature. The secret seed and the bot's file stay outside the repo in `../../providers/<address>/`.
