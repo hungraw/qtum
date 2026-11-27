@@ -8,13 +8,13 @@
     "0x3384dEb6de3F86eAE7da63fab5C2F712051882A3"
   ],
   "qtumd": {
-    "address": "0x5Fa6b75192294aceA55baAF128A9Dae43FE49984",
-    "tx": "0xb324e2f1323e305939713cc7411386ccbbdf731595a1ff1ee16dda0ed90376eb",
-    "block": 10852596
+    "address": "0xb6EAFf4a525E711Cb90bf9DD57c389390a748386",
+    "tx": "0x3f007ec81651857b5e6e656efe18822bd0a330c32db5a33ccabcbdd7c3268b49",
+    "block": 10857505
   },
   "coinFlip": {
-    "address": "0x67f2DBc5773CEd3D8e809AaB50e182DC05d96c35",
-    "tx": "0xf6fec6accedb7bec194afe6bc87baebf58b1ba4f31cdd35975b743af70ad427d",
-    "block": 10852598
+    "address": "0x08bFE69d2E630930847754B819B4Ca0008640908",
+    "tx": "0x11f7c336975c9a7f8153af228ebdad000b65e762526f10d2724bd4239346db69",
+    "block": 10857507
   }
 }

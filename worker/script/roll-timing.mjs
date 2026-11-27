@@ -1,6 +1,6 @@
 // Times demo rolls the way the site does them: request through the bot, work the number out as soon as the
 // round is out, then wait for the contract's result. Usage: node script/roll-timing.mjs [rolls] [bot url]
-// The bot allows one roll per visitor per minute, so rolls are 61 s apart.
+// The bot allows one roll per visitor every 15 s, so rolls are 16 s apart.
 import { createPublicClient, http, parseEventLogs } from 'viem';
 import { abi, testnet, TESTNET_QTUMD, Status, roundTime, readInputs, computeResult } from '../../js/src/index.js';
 
@@ -11,7 +11,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const s = (ms) => (ms / 1000).toFixed(1);
 
 for (let i = 0; i < rolls; i++) {
-  if (i) await sleep(61_000);
+  if (i) await sleep(16_000);
   const t0 = Date.now();
   const body = await (await fetch(`${bot}/roll`, { method: 'POST', body: '{}' })).json();
   if (!body.hash) throw new Error(body.error);

@@ -5,7 +5,7 @@ compatibility_date = "2026-11-01"
 workers_dev = true
 preview_urls = false
 
-# Only a safety net: the bot's Durable Object keeps its own schedule, one tick per drand round.
+# Only a safety net: the bot's Durable Object keeps its own schedule, two ticks per drand round.
 [triggers]
 crons = ["* * * * *"]
 
@@ -13,7 +13,7 @@ crons = ["* * * * *"]
 RPC_URL = "https://evm-testnet.qore.host"
 WS_URL = "https://evm-ws-testnet.qore.host"
 REST_URL = "https://api-testnet.qore.host"
-QTUMD = "0x5Fa6b75192294aceA55baAF128A9Dae43FE49984"
+QTUMD = "0xb6EAFf4a525E711Cb90bf9DD57c389390a748386"
 PROVIDERS = "0x066501a147bF2C161B2B957d1201BAFf8e34caF9"
 BOT = "0x73eB23E8F18143691F60F0fF2f3edF85CA5463A2"
 BOT_COSMOS = "qor1w04j8683s9pkj8mq7rlj70klsh99gcazleuk7j"
@@ -27,7 +27,7 @@ class_name = "Bot"
 [[ratelimits]]
 name = "ROLLS"
 namespace_id = "1001"
-simple = { limit = 1, period = 60 }
+simple = { limit = 4, period = 60 }
 
 [[migrations]]
 tag = "v1"
@@ -50,7 +50,7 @@ preview_urls = false
 RPC_URL = "https://evm-testnet.qore.host"
 WS_URL = "https://evm-ws-testnet.qore.host"
 REST_URL = "https://api-testnet.qore.host"
-QTUMD = "0x5Fa6b75192294aceA55baAF128A9Dae43FE49984"
+QTUMD = "0xb6EAFf4a525E711Cb90bf9DD57c389390a748386"
 PROVIDERS = "0x3384dEb6de3F86eAE7da63fab5C2F712051882A3"
 BOT = "0x12894825457E645A74B7baDe4d3E4ca97661C97f"
 BOT_COSMOS = "qor1z2y5sf290ej95a9hht0y60jv49mxrjtl2df9mv"

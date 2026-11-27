@@ -1,6 +1,6 @@
 # Our own review (2026-11-27)
 
-A line-by-line pass over `contracts/src`, `worker/src` and `js/src` before the QCAI stages, plus live timing measurements on testnet, then a second pass by a separate reviewer looking for ways to cheat. Not an external audit.
+A line-by-line pass over `contracts/src`, `worker/src` and `js/src` before the QCAI stages, plus live timing measurements on testnet, then two more rounds by separate reviewers: one looking for ways to cheat, and one hunting bugs, weak code and speed, whose fixes a third reviewer checked again. Not an external audit.
 
 ## Fixed
 | Finding | Where | Severity | Fix | Caught by |
@@ -27,6 +27,19 @@ A line-by-line pass over `contracts/src`, `worker/src` and `js/src` before the Q
 | One missing list chunk in KV made every tick throw, so fulfils stopped too. | bot `valueOf` | Low | That value is left out; everything else goes on. | reasoning |
 | A refused WebSocket subscription went unnoticed. | bot `listen` | Low | The socket is closed and opened again. | reasoning |
 | Gas limits for `fulfil` and `deliverRound` had little room over the worst case measured. | bot `GAS` | Low | 160,000 to 200,000 and 260,000 to 300,000. | measured |
+| A contract could make 30 requests and then its own in one transaction, so its request took each provider's 31st value. Reveals went one value per transaction, at most 10 a tick, so honest values missed the deadline; after Q-Day the requester could work out the result before sending. | `Qtumd.reveal`, bot | High | `reveal` takes a batch, and the bot reveals up to each provider's `bound` in one transaction a tick. A batched value costs about 48,000 gas, a flood request about 129,000, and blocks allow 500M, so any flood that fits in a block can be caught up in the next. | `test_oneRevealCatchesUpABacklog`; planted bugs "a batch checks every value against the old head", "head not moved after a reveal" |
+| Copying the start of a pending batch and getting it in first made the whole batch revert. | `Qtumd.reveal` | Medium | Values already revealed are skipped (`fromSeq`). | `test_oneRevealCatchesUpABacklog`, `test_revealMustBeTheNextValue`; planted bugs "values revealed by someone else not skipped", "a gap before the batch allowed" |
+| The bot sent the round and fulfil again on the next tick, before it could see the first ones in a block: 5 of 10 fulfils had a reverted copy (100,000 gas each). | bot `alarm` | Medium | Each is sent once, and only again after 6 s. | chain scan, then reviewer's harness |
+| Every value was hashed from its checkpoint (up to 100 hashes), so a long backlog could pass 10 ms of CPU in one tick and fail the same way every time. | bot | High (bot) | One pass down the list: 200 values in about 1 ms. | `a run of values, across checkpoints, matches hashing the whole list` |
+| Reveals past the 10-send cap were counted as sent but never sent. | bot `reveals` | Medium | One transaction per provider; the count moves only for values in it. | reviewer's harness |
+| A pushed burst of more than five requests was only partly revealed until the next tick. | bot `pushed` | Low | Reveals go by the provider's `bound`, not by the requests read. | reviewer's harness |
+| The nonce could drop below transactions sent over the WebSocket that the http node had not seen yet. | bot `tick`, `upkeep` | Low | Never lowered, except after 30 s of no progress. | reviewer's harness |
+| The window was renewed below 1 QOR, less than one full reveal batch reserves (1.13 QOR), so it could stop every batch until it expired. | bot upkeep | Medium (bot) | Renewed below 3 QOR; windows hold 10. | reasoning |
+| A giveaway host could reorder the names, change case, or add invisible characters to get a new tag for the same list, and pick the winner by order. | site | Medium | Names are cleaned, deduplicated and sorted before hashing; the winner is picked from the sorted list, shown on the check page. | live check of 8 invisible characters |
+| Someone else could roll a public list first, so an honest roll looked like a re-roll. | check page | Low | It shows who rolled the list first and when. | reasoning |
+| Check links did not name the contract, so after a redeploy an old link checked an unrelated request. | site | Low | Links carry the contract; only our own versions are checked. | reasoning |
+| The live drand strip stopped updating after the first poll with no new round. | `site/app.js` | Low | Fixed. | reviewer's script |
+| One failed read failed a roll that was fine; a malformed link broke the check page. | site | Low | Retried; caught. | reasoning |
 
 ## Accepted, by design
 | Finding | Why it stays |
@@ -40,3 +53,6 @@ A line-by-line pass over `contracts/src`, `worker/src` and `js/src` before the Q
 | The number the site shows first comes from a drand relay, before the contract writes it. | The site then checks the number the contract wrote and says if it differs. |
 | Someone with many IP addresses can use up the 300 free rolls a day. | Only the no-wallet demo stops; requests from wallets and contracts are not affected. |
 | A slow block lets a chosen provider that colludes pick between two results. | Accepted for a 3 s margin; same bound as after Q-Day. See `protocol.md`. |
+| A host can still swap a letter for a look-alike from another alphabet (Cyrillic а for Latin a). | Cannot be fixed without limiting names to one alphabet; the check page shows the names it hashed. |
+| A transaction a node accepts and then drops holds the bot's sends for up to 30 s. | The price of never reusing a nonce, which could drop a reveal. |
+| Asking drand for a round before it is out, to get it sooner. | Measured: held requests sometimes answer only at +1 s, slower than polling (+0.27 s). |

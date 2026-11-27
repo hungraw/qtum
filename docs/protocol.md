@@ -2,7 +2,7 @@
 
 ## A request
 1. An app pays `quote(callbackGas)` (a flat fee plus the callback's gas) and calls `request(callbackGas, tag)`, which uses the default providers, or `requestWith(providers, callbackGas, tag)` with up to four providers of its own.
-2. The request is tied to a fresh value from each provider, one no other request uses, and to a drand round 5 to 8 seconds ahead.
+2. The request is tied to a fresh value from each provider, one no other request uses, and to a drand round 6 to 8 seconds after its block's time.
 3. Each provider reveals that value. It counts only if it lands at least 3 seconds before the round, by block time.
 4. When the round is out, anyone delivers it (the contract checks drand's signature) and calls `fulfil`.
 5. Result = keccak256(drand randomness, provider values, request id). A value that did not count is zero. The `Fulfilled` event says how many counted.
@@ -49,8 +49,9 @@ Block timestamps on QoreChain are whole seconds, and a block is stamped before i
 ## Upgrades
 - A Qtumd contract never changes: no proxy, no admin who can swap its code. An upgrade key would let whoever holds it change how results are made, which is the one thing nobody should be able to do.
 - A new version is a new contract at a new address. Apps keep the address as a setting their owner can change, as Chainlink VRF consumers do with `setCoordinator`; `examples/CoinFlip.sol` shows it with `setQtumd`.
-- Requests already sent to the old version are answered by it. Request ids restart on each version, so an app keeps results per Qtumd address and accepts callbacks from each version it has used.
-- An app that never moves keeps working on its version for as long as the providers and bots serve it.
+- An app moves once none of its requests is waiting, and then accepts answers only from the new version. Trusting old versions too would keep a version it left for a reason able to answer, and request ids restart on each version, so an app keyed by id alone would mix them up.
+- `setQtumd` lets the app's owner choose where its randomness comes from, including a fake Qtumd of their own. That is fine where players trust the owner anyway. An app whose owner gains from the result (a lottery, a game against the house) should make a change take effect only after a delay, with an event, so players see it coming; a short-lived one (a mint, a one-off giveaway) should have no setter at all (`Qtumd public immutable qtumd`).
+- When we move to a new version, the bots keep serving the old one until it has no open requests.
 
 ## Known limits
 - **Slow block (accepted for speed).** A block is stamped before it is built. Normally a transaction can still get into a block up to 1.85 s after its stamp, inside the 3 s margin. If a block is built more than 3 s after its stamp (a slow block or a stall; stamps 3 s apart happened in 2 of 6,624 blocks measured, which may come close), a reveal sent after the round is out could still be stamped before the deadline.
@@ -67,8 +68,9 @@ Block timestamps on QoreChain are whole seconds, and a block is stamped before i
 ## Fees
 `quote(callbackGas)` = `fee` + `callbackGas` x `callbackGasPrice` (0.05 QOR + 150 gwei per gas on testnet). Whoever fulfils is paid the whole quote, so a large callback never leaves them out of pocket.
 
-## Measured (testnet, 2026-11-27, contract `0x5Fa6...9984`)
-- Outside requests (8, sent straight to the contract, 3 s margin): all 16 reveals from both providers' bots, on two Cloudflare accounts, counted. They landed 1 to 2 s after the request, with 1 to 3 s to spare. The chain pushes each request to the bots over a WebSocket.
-- Demo roll through the bot (4), click to number shown: 8.1 to 10.1 s; written on chain 0.3 to 0.9 s later. Most of the spread is the request getting into a block (1.9 to 3.7 s). The bots now reveal only after the request is in a block, and both values still counted every time.
+## Measured (testnet, 2026-11-27, contract `0xb6EA...8386`)
+- Outside requests (6, sent straight to the contract, 3 s margin): all 12 reveals from both providers' bots, on two Cloudflare accounts, counted. They landed 1 to 2 s after the request, with 1 to 3 s to spare. The chain pushes each request to the bots over a WebSocket.
+- Demo roll through the bot (4), click to number shown: 7.5 to 7.9 s; written on chain 0.3 to 0.8 s later. Most of the spread is the request getting into a block (1.8 to 2.9 s). The bots reveal only after the request is in a block, and both values counted every time.
+- No round or fulfil sent twice in the last 10 results (5 of 10 had a reverted copy before).
 - drand publishes a round 0.27 to 0.85 s after its time; racing two relays gives 0.27 to 0.66 s.
 - A reveal sent after its deadline was left out and the result still came (on the previous contract, 4 s margin; see `contracts/deployments/testnet-run.json`).

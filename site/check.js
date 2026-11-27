@@ -1,9 +1,15 @@
 import { parseEventLogs } from 'viem';
-import { publicClient, qtumd, abi, checkResult, short, listTag, cleanNames } from './chain.js';
+import { publicClient, qtumd as latest, isOurs, abi, checkResult, short, listTag, cleanNames, roundTime } from './chain.js';
 
 const params = new URLSearchParams(location.search);
-const names = cleanNames(decodeURIComponent(location.hash.slice(1)));
+let names = [];
+try {
+  names = cleanNames(decodeURIComponent(location.hash.slice(1)));
+} catch {}
 const $ = (id) => document.getElementById(id);
+// Links name the Qtumd version they were made on. Only our own versions are checked: a look-alike contract could
+// report anything.
+const qtumd = params.get('q') ?? latest;
 
 function item(title, verdict, detail, hash = '') {
   const li = document.createElement('li');
@@ -19,6 +25,7 @@ function item(title, verdict, detail, hash = '') {
 async function check(id) {
   $('out').hidden = false;
   $('checks').innerHTML = '';
+  if (!isOurs(qtumd)) return item('Contract', false, 'This link names a contract that is not a Qtum\'d version, so nothing on it can be trusted.', qtumd);
   const r = await checkResult({ publicClient, qtumd, id: BigInt(id) });
   if (!r.fulfilled) return item(`Request ${id}`, 'Not finished yet', 'The drand round or a provider value is not on chain yet. Try again in a minute.');
 
@@ -38,18 +45,25 @@ async function check(id) {
   const [event] = parseEventLogs({ abi, logs: receipt.logs, eventName: 'Requested' }).filter((e) => e.address.toLowerCase() === qtumd.toLowerCase() && e.args.id === BigInt(id));
   const tag = listTag(names);
   const sameList = event?.args.tag === tag;
-  item('Giveaway list', sameList, `Compares the hash of these ${names.length} names with the one sent in the request, before the round existed. A match means the list was not changed after.`);
+  item('Giveaway list', sameList, `Compares the hash of these ${names.length} names with the one sent in the request, before the round existed. A match means the list was not changed after. Names are compared without case, spacing or invisible characters, and sorted by character code.`, names.join(', '));
   if (!sameList) return;
   const first = await publicClient.readContract({ address: qtumd, abi, functionName: 'firstWithTag', args: [tag] });
-  item('First roll of this list', first === BigInt(id), first === BigInt(id) ? 'No earlier request used this list, so this is not a re-roll.' : `Request ${first} used this list first. A later roll of the same list may be one of several tries.`);
-  item('Winner', names[Number(BigInt(r.result) % BigInt(names.length))], `Result mod ${names.length}, counting from the first name.`);
+  if (first === BigInt(id)) item('First roll of this list', true, 'No earlier request used this list, so this is not a re-roll.');
+  else {
+    // Anyone can roll a public list, so say who did, and when, rather than call it a re-roll.
+    const [earlier, own] = await Promise.all([first, BigInt(id)].map((n) => publicClient.readContract({ address: qtumd, abi, functionName: 'getRequest', args: [n] })));
+    const when = new Date((roundTime(earlier.round) - 7) * 1000).toUTCString();
+    const same = earlier.requester === own.requester ? 'the same requester as this one' : `${short(earlier.requester)}, not this request's ${short(own.requester)}`;
+    item('First roll of this list', `Request ${first}`, `Rolled first, around ${when}, by ${same}. If it was the host, this roll may be one of several tries.`);
+  }
+  item('Winner', names[Number(BigInt(r.result) % BigInt(names.length))], `Result mod ${names.length}, counting from the first name above.`);
 }
 
 $('form').onsubmit = (e) => {
   e.preventDefault();
   const id = $('id').value.trim();
   if (!/^\d+$/.test(id)) return;
-  history.replaceState(null, '', `?id=${id}${params.get('tx') ? `&tx=${params.get('tx')}` : ''}${location.hash}`);
+  history.replaceState(null, '', `?id=${id}${params.get('tx') ? `&tx=${params.get('tx')}` : ''}&q=${qtumd}${location.hash}`);
   check(id).catch((err) => item('Error', err.shortMessage ?? err.message, ''));
 };
 

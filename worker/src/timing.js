@@ -1,6 +1,6 @@
 import { DRAND } from '../../js/src/index.js';
 
-// Reading the chain takes most of a second, so the bot starts that long before a round appears.
+// A tick reads the chain first (about 0.3 s), so it starts early enough to be done when a round appears.
 export const BEFORE_ROUND_MS = 600;
 // Twice per round: reveals must land within a few seconds of a request, and a block comes about every 1.4 s.
 export const TICK_MS = (DRAND.period * 1000) / 2;

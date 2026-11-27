@@ -90,6 +90,16 @@ contract QtumdTest is Test {
         q.setAnchor(i == 0 ? p1 : p2, bytes32(_p(i, "setFirst.anchor")), _p(i, "setFirst.signature"));
     }
 
+    function _next(address p) internal view returns (uint64) {
+        (, uint64 revealed,,,) = q.providers(p);
+        return revealed + 1;
+    }
+
+    function _one(bytes32 v) internal pure returns (bytes32[] memory a) {
+        a = new bytes32[](1);
+        a[0] = v;
+    }
+
     function _both() internal view returns (address[] memory a) {
         a = new address[](2);
         (a[0], a[1]) = (p1, p2);
@@ -102,8 +112,8 @@ contract QtumdTest is Test {
     }
 
     function _revealBoth() internal {
-        q.reveal(p1, _value(0, 1));
-        q.reveal(p2, _value(1, 1));
+        q.reveal(p1, _next(p1), _one(_value(0, 1)));
+        q.reveal(p2, _next(p2), _one(_value(1, 1)));
     }
 
     function _deliverAndWait() internal {
@@ -162,19 +172,23 @@ contract QtumdTest is Test {
         q.setAnchor(p1, bytes32(_p(0, "setSecond.anchor")), _p(0, "setSecond.signature"));
         uint256 next = app.ask{value: FEE}(q, 0);
         assertEq(q.getRequest(next).picks[0].seq, 2);
-        q.reveal(p1, vm.parseJsonBytes32(json, ".providers[0].second[1]"));
+        q.reveal(p1, _next(p1), _one(vm.parseJsonBytes32(json, ".providers[0].second[1]")));
         assertEq(q.revealedValue(p1, 2), vm.parseJsonBytes32(json, ".providers[0].second[1]"));
     }
 
     function test_revealMustBeTheNextValue() public {
         _register(0);
         vm.expectRevert(Qtumd.BadReveal.selector);
-        q.reveal(p1, _value(0, 2));
-
-        q.reveal(p1, _value(0, 1));
+        q.reveal(p1, 1, _one(_value(0, 2)));
         vm.expectRevert(Qtumd.BadReveal.selector);
-        q.reveal(p1, _value(0, 1));
-        q.reveal(p1, _value(0, 2));
+        q.reveal(p1, 2, _one(_value(0, 1)));
+
+        q.reveal(p1, 1, _one(_value(0, 1)));
+        // Value 1 again is skipped, not an error; as value 2 it is refused.
+        q.reveal(p1, 1, _one(_value(0, 1)));
+        vm.expectRevert(Qtumd.BadReveal.selector);
+        q.reveal(p1, 2, _one(_value(0, 1)));
+        q.reveal(p1, 2, _one(_value(0, 2)));
         assertEq(q.revealedValue(p1, 2), _value(0, 2));
     }
 
@@ -194,9 +208,9 @@ contract QtumdTest is Test {
         uint256 id = _request(0);
         // Exactly at the deadline still counts; one second later does not.
         vm.warp(roundTime - 3);
-        q.reveal(p1, _value(0, 1));
+        q.reveal(p1, _next(p1), _one(_value(0, 1)));
         vm.warp(roundTime - 2);
-        q.reveal(p2, _value(1, 1));
+        q.reveal(p2, _next(p2), _one(_value(1, 1)));
         _deliverAndWait();
         q.fulfil(id);
 
@@ -353,12 +367,55 @@ contract QtumdTest is Test {
         VERIFY.addValid(_p(0, "publicKey"), hex"01", q.anchorMessage(p1, v[0], 0));
         q.setAnchor(p1, v[0], hex"01");
 
+        bytes32[] memory batch = new bytes32[](length);
         for (uint256 k = 1; k <= length; k++) {
-            if (wrong != v[k]) {
-                vm.expectRevert(Qtumd.BadReveal.selector);
-                q.reveal(p1, wrong);
-            }
-            q.reveal(p1, v[k]);
+            batch[k - 1] = v[k];
         }
+        // A wrong value anywhere in a batch refuses the whole batch.
+        uint256 at = uint256(seed) % length;
+        if (wrong != batch[at]) {
+            bytes32 right = batch[at];
+            batch[at] = wrong;
+            vm.expectRevert(Qtumd.BadReveal.selector);
+            q.reveal(p1, 1, batch);
+            batch[at] = right;
+        }
+        q.reveal(p1, 1, batch);
+        (bytes32 head, uint64 revealed,,,) = q.providers(p1);
+        assertEq(head, seed);
+        assertEq(revealed, length);
+        for (uint256 k = 1; k <= length; k++) {
+            assertEq(q.revealedValue(p1, uint64(k)), v[k]);
+        }
+    }
+
+    /// A flood of requests ties a later request to a value far down each list; one reveal per provider still
+    /// gets every value in before the deadline.
+    function test_oneRevealCatchesUpABacklog() public {
+        _register(0);
+        _register(1);
+        for (uint256 i; i < 5; i++) {
+            q.request{value: FEE}(0, bytes32(0));
+        }
+        uint256 target = q.request{value: FEE}(0, bytes32(0));
+        assertEq(q.getRequest(target).picks[0].seq, 6);
+        bytes32[] memory a = new bytes32[](6);
+        bytes32[] memory b = new bytes32[](6);
+        for (uint256 k = 1; k <= 6; k++) {
+            (a[k - 1], b[k - 1]) = (_value(0, k), _value(1, k));
+        }
+        // Someone copies the first values of our pending batch and gets them in first: the batch still lands.
+        bytes32[] memory prefix = new bytes32[](4);
+        for (uint256 k; k < 4; k++) {
+            prefix[k] = a[k];
+        }
+        q.reveal(p1, 1, prefix);
+        q.reveal(p1, 1, a);
+        q.reveal(p2, 1, b);
+        vm.expectRevert(Qtumd.BadReveal.selector);
+        q.reveal(p2, 8, b);
+        _deliverAndWait();
+        (, uint256 counted) = q.valuesOf(target);
+        assertEq(counted, 2);
     }
 }

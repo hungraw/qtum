@@ -5,11 +5,11 @@ import {Qtumd, IQtumdConsumer} from "../Qtumd.sol";
 
 /// Minimal example app: asks Qtumd for a number and keeps heads or tails.
 /// Qtumd contracts never change, so a new version has a new address. The owner moves the game to it with
-/// `setQtumd`; requests already sent to an older one still get their answer from it.
+/// `setQtumd`, once no request is waiting: only the current Qtumd can answer. Players trust the owner not to point
+/// the game at a fake Qtumd; a game whose players should not have to would delay the change, or have no setter.
 contract CoinFlip is IQtumdConsumer {
     address public immutable owner;
     Qtumd public qtumd;
-    mapping(address => bool) public trusted;
     // Request ids restart at 1 on each Qtumd, so results are kept per Qtumd address.
     mapping(address => mapping(uint256 => bool)) public heads;
     mapping(address => mapping(uint256 => bool)) public settled;
@@ -17,13 +17,11 @@ contract CoinFlip is IQtumdConsumer {
     constructor(Qtumd qtumd_) {
         owner = msg.sender;
         qtumd = qtumd_;
-        trusted[address(qtumd_)] = true;
     }
 
     function setQtumd(Qtumd next) external {
         require(msg.sender == owner, "only owner");
         qtumd = next;
-        trusted[address(next)] = true;
     }
 
     /// Uses Qtumd's default providers, so the game never lists them and needs no redeploy when they change.
@@ -32,7 +30,7 @@ contract CoinFlip is IQtumdConsumer {
     }
 
     function onRandom(uint256 id, bytes32 result) external {
-        require(trusted[msg.sender], "only qtumd");
+        require(msg.sender == address(qtumd), "only qtumd");
         heads[msg.sender][id] = uint256(result) % 2 == 0;
         settled[msg.sender][id] = true;
     }

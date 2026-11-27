@@ -11,7 +11,13 @@ plant() { # file, exact text, replacement, description
 }
 
 Q=src/Qtumd.sol; P=src/QorePQC.sol; D=src/DrandEvmnet.sol
-plant $Q 'keccak256(abi.encode(value)) != p.head' 'keccak256(abi.encode(value)) == p.head' "reveal check flipped"
+plant $Q 'keccak256(abi.encode(values[i])) != head' 'keccak256(abi.encode(values[i])) == head' "reveal check flipped"
+plant $Q '            head = values[i];
+            seq++;' '            seq++;' "a batch checks every value against the old head"
+plant $Q 'for (uint256 i = seq + 1 - fromSeq;' 'for (uint256 i = 0;' "values revealed by someone else not skipped"
+plant $Q 'fromSeq > seq + 1' 'fromSeq > seq + 2' "a gap before the batch allowed"
+plant $Q '        p.head = head;
+        p.revealed = seq;' '        p.revealed = seq;' "head not moved after a reveal"
 plant $Q 'call(gasLimit, to,' 'call(gas(), to,' "callback gas cap removed"
 plant $Q 'if (gasleft() < gasLimit * 64 / 63 + 5_000) revert NotEnoughGas();' '' "starved-callback check removed"
 plant $Q 'keccak256(abi.encode(randomness, values, id))' 'keccak256(abi.encode(randomness, values))' "request id left out of the result"
@@ -41,11 +47,10 @@ plant $D 'if (!BLS.isValidSignature([sig.x, sig.y])) return false;' '' "curve ch
 plant $D 'return sha256(signature);' 'return keccak256(signature);' "drand randomness derived wrongly"
 plant $D 'keccak256(abi.encodePacked(round))' 'keccak256(abi.encodePacked(uint256(round)))' "round encoded as 32 bytes"
 C=src/examples/CoinFlip.sol
-plant $C '        qtumd = next;
-        trusted[address(next)] = true;' '        qtumd = next;' "new Qtumd not trusted"
 plant $C 'require(msg.sender == owner, "only owner");' '' "anyone can move the game"
-plant $C 'heads[msg.sender][id] =' 'heads[address(qtumd)][id] =' "old answer stored under the new Qtumd"
-plant $C 'require(trusted[msg.sender], "only qtumd");' '' "callback from anyone accepted"
+plant $C 'heads[msg.sender][id] =' 'heads[address(0)][id] =' "results not kept per Qtumd"
+plant $C '        qtumd = next;' '' "setQtumd does not move the game"
+plant $C 'require(msg.sender == address(qtumd), "only qtumd");' 'require(msg.sender != address(0), "only qtumd");' "callback from an old or any Qtumd accepted"
 
 echo "caught $caught, missed $missed"
 [ "$missed" -eq 0 ]

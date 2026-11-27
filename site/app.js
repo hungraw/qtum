@@ -65,8 +65,10 @@ async function pollRounds() {
     }
     lastRound = latest.round;
     flash(addTile(latest.round, latest.signature)[2]);
-  } catch {}
-  polling = false;
+  } catch {
+  } finally {
+    polling = false;
+  }
 }
 pollRounds();
 setInterval(pollRounds, 1000);
@@ -83,41 +85,47 @@ async function run(tag, strip, status, shown) {
   status.textContent = 'Sending the request…';
   show(0);
 
-  const res = await fetch(`${BOT}/roll`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tag }) });
+  // A plain-text body makes this a simple request, so the browser sends no preflight first.
+  const res = await fetch(`${BOT}/roll`, { method: 'POST', body: JSON.stringify({ tag }) });
   const body = await res.json().catch(() => ({ error: 'the bot did not answer' }));
   if (!res.ok) throw new Error(body.error);
   const receipt = await publicClient.waitForTransactionReceipt({ hash: body.hash, pollingInterval: 200 });
   const [event] = parseEventLogs({ abi, logs: receipt.logs, eventName: 'Requested' });
   if (!event) throw new Error('the request failed');
   const { id, round } = event.args;
-  const link = `check.html?id=${id}&tx=${body.hash}`;
+  const link = `check.html?id=${id}&tx=${body.hash}&q=${qtumd}`;
 
   // The chain part is read while waiting, so only drand is left once the round is out.
   let inputs = null;
   let own = null;
   for (const started = Date.now(); Date.now() - started < 180_000; await sleep(own ? 200 : 150)) {
-    const wait = Math.ceil(roundTime(round) - Date.now() / 1000);
-    if (wait > 0) {
-      show(1);
-      status.textContent = `Waiting for drand round ${round.toLocaleString('en')}, out in ${wait} s.`;
-      inputs ??= await readInputs({ publicClient, qtumd, id });
-      continue;
-    }
-    if (!own) {
-      own = await computeResult({ publicClient, qtumd, id, inputs: inputs ?? undefined });
-      if (own) {
-        shown(own.result);
-        show(3);
-        status.textContent = 'Worked out from drand and the providers. Waiting for the contract to write it.';
+    // A failed read is tried again on the next pass; one slow node should not fail a roll that is fine.
+    try {
+      const wait = Math.ceil(roundTime(round) - Date.now() / 1000);
+      if (wait > 0) {
+        show(1);
+        status.textContent = `Waiting for drand round ${round.toLocaleString('en')}, out in ${wait} s.`;
+        inputs ??= await readInputs({ publicClient, qtumd, id });
+        continue;
       }
-      continue;
-    }
-    const [state, result] = await read('resultOf', [id]);
-    if (state === Status.Fulfilled) {
-      show(4);
-      if (result !== own.result) shown(result);
-      status.innerHTML = result === own.result ? `Request ${id}, confirmed on chain. <a href="${link}">Check it yourself</a>` : `Request ${id}: the contract wrote a different number. <a href="${link}">See why</a>`;
-      return { id, hash: body.hash, result, link };
+      if (!own) {
+        own = await computeResult({ publicClient, qtumd, id, inputs: inputs ?? undefined });
+        if (own) {
+          shown(own.result);
+          show(3);
+          status.textContent = 'Worked out from drand and the providers. Waiting for the contract to write it.';
+        }
+        continue;
+      }
+      const [state, result] = await read('resultOf', [id]);
+      if (state === Status.Fulfilled) {
+        show(4);
+        if (result !== own.result) shown(result);
+        status.innerHTML = result === own.result ? `Request ${id}, confirmed on chain. <a href="${link}">Check it yourself</a>` : `Request ${id}: the contract wrote a different number. <a href="${link}">See why</a>`;
+        return { id, hash: body.hash, result, link };
+      }
+    } catch (e) {
+      console.log('retrying after', e.shortMessage ?? e.message);
     }
   }
   status.innerHTML = `Still waiting. The bot tries again every round. <a href="${link}">Follow request ${id}</a>`;

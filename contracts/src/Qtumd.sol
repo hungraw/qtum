@@ -141,14 +141,24 @@ contract Qtumd {
         emit AnchorSet(provider, anchor, p.nonce);
     }
 
-    function reveal(address provider, bytes32 value) external {
+    /// Reveals a provider's values from `fromSeq` on, in order. One transaction can catch up any number of
+    /// requests, so a flood of requests cannot push an honest provider's value past its deadline. Values someone
+    /// else revealed first are skipped, so copying the start of a pending batch cannot make it fail.
+    function reveal(address provider, uint64 fromSeq, bytes32[] calldata values) external {
         Provider storage p = providers[provider];
-        if (p.nonce == 0 || keccak256(abi.encode(value)) != p.head) revert BadReveal();
-        p.head = value;
-        uint64 seq = ++p.revealed;
-        revealedValue[provider][seq] = value;
-        revealedAt[provider][seq] = uint64(block.timestamp);
-        emit Revealed(provider, seq, value);
+        uint64 seq = p.revealed;
+        if (p.nonce == 0 || fromSeq == 0 || fromSeq > seq + 1) revert BadReveal();
+        bytes32 head = p.head;
+        for (uint256 i = seq + 1 - fromSeq; i < values.length; i++) {
+            if (keccak256(abi.encode(values[i])) != head) revert BadReveal();
+            head = values[i];
+            seq++;
+            revealedValue[provider][seq] = head;
+            revealedAt[provider][seq] = uint64(block.timestamp);
+            emit Revealed(provider, seq, head);
+        }
+        p.head = head;
+        p.revealed = seq;
     }
 
     function deliverRound(uint64 round, bytes calldata signature) external {

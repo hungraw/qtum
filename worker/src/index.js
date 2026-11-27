@@ -1,27 +1,35 @@
 import { DurableObject } from 'cloudflare:workers';
 import { bytesToHex, createPublicClient, encodeFunctionData, hexToBytes, http, keccak256, parseEther, toEventSelector } from 'viem';
 import { abi, testnet, fetchRound, roundAt, roundTime, Status } from '../../js/src/index.js';
-import { valueAt, kvCheckpoints, metaKey } from './chain.js';
+import { valuesAt, kvCheckpoints, metaKey } from './chain.js';
 import { loadSigner, signTransaction } from './signer.js';
 import { openWindow, windowStatus } from './window.js';
 import { nextTick } from './timing.js';
 import signerWasm from './signer.wasm';
 
 // Worst cases measured: fulfil with four providers and a 500,000 gas callback 617,483; deliverRound 216,958.
-const GAS = { deliverRound: 300_000n, reveal: 100_000n, fulfil: 200_000n, request: 200_000n, withdraw: 60_000n };
+const GAS = { deliverRound: 300_000n, fulfil: 200_000n, request: 200_000n, withdraw: 60_000n };
 // Requests read per tick. Each one costs CPU to decode, and the free plan allows 10 ms.
 const MAX_READS = 25;
 // New requests looked for past the last known count; a bigger burst is picked up a tick later.
 const LOOKAHEAD = 5;
 // Each signature costs about 0.25 ms of CPU.
 const MAX_SENDS = 10;
-const ROLL_COOLDOWN_MS = 60_000;
+// Values per reveal transaction: about 50,000 gas each. Computing them costs about 2 ms of CPU per 500.
+const MAX_REVEAL = 200;
+// A round and fulfil sent this recently are not sent again; the next tick may not see their block yet.
+const RESEND_MS = 6_000;
+// Short enough that people sharing one network, such as a room at a demo, can each roll.
+const ROLL_COOLDOWN_MS = 15_000;
 // Two ticks per round, so this is about once a minute. Storage is written at most this often:
 // the free plan allows 100,000 rows written a day and each alarm already costs one.
 const SLOW_EVERY_TICKS = 40;
 // A request still open this many rounds after its round is stuck for some other reason: check it only on slow ticks.
 const PARK_AFTER_ROUNDS = 20;
-const WINDOW = { blocks: 17_280, maxTxs: 1000, maxValue: '5000000' };
+const WINDOW = { blocks: 17_280, maxTxs: 1000, maxValue: '10000000' };
+// The window counts each transaction's gas limit at full price, so it is renewed while it still covers a full
+// reveal batch (about 1.1 QOR) and a round of fulfils.
+const WINDOW_LOW = parseEther('3');
 const ZERO = `0x${'00'.repeat(32)}`;
 const REQUESTED = toEventSelector('Requested(uint256,address,uint64,bytes32)');
 // drand polls per alarm, each asking two relays: the free plan allows 50 subrequests per invocation.
@@ -43,6 +51,7 @@ export class Bot extends DurableObject {
     this.client = createPublicClient({ chain: testnet, transport });
     this.ours = env.PROVIDERS.split(',').map((a) => a.trim().toLowerCase());
     this.lists = new Map();
+    this.sentAt = new Map();
     this.cooldown = new Map();
     this.queue = Promise.resolve();
     this.ticks = 0;
@@ -188,14 +197,19 @@ export class Bot extends DurableObject {
       const ready = await this.exclusive(() => this.tick());
       // Waiting for drand happens outside the lock, so a roll is never held up behind it.
       const budget = { polls: DRAND_POLLS };
-      for (const [round, ids] of ready) {
+      const now = Date.now();
+      for (const [id, at] of this.sentAt) if (now - at > RESEND_MS) this.sentAt.delete(id);
+      for (const [round, all] of ready) {
+        const ids = all.filter(([id]) => !this.sentAt.has(id)).slice(0, MAX_SENDS - 1);
+        if (!ids.length) continue;
         const signature = await waitForRound(round, budget);
         if (!signature) continue;
         // A no-op if someone already delivered it.
         const txs = [['deliverRound', [round, signature]], ...ids.map(([id, gas]) => ['fulfil', [id], GAS.fulfil + gas])];
         await this.exclusive(async () => {
           await this.ensureNonce();
-          await this.sendAll(txs.slice(0, MAX_SENDS));
+          const sent = await this.sendAll(txs);
+          ids.forEach(([id], i) => sent[i + 1].status === 'fulfilled' && this.sentAt.set(id, Date.now()));
         });
       }
     } catch (e) {
@@ -237,7 +251,7 @@ export class Bot extends DurableObject {
     for (const [id, round] of open) if (slow || round + PARK_AFTER_ROUNDS > upcoming) ids.push(id);
     ids.splice(MAX_READS);
 
-    // One batched call: every RPC round trip costs most of a second.
+    // One batched call, so one round trip.
     const address = this.env.BOT;
     const [block, count, mined, nonce, gasPrice, states, requests] = await Promise.all([
       this.client.getBlock(),
@@ -253,13 +267,14 @@ export class Bot extends DurableObject {
     this.gasPrice = gasPrice;
     // While our own transactions wait for a block, the chain does not show their reveals yet. We are the only
     // sender, so memory is right; after a restart it is empty, so wait, unless they have waited too long.
-    const waiting = nonce > mined;
+    // Transactions sent over the WebSocket may not have reached the http node yet, so ours count too.
+    const waiting = nonce > mined || (this.nonce !== null && this.nonce > mined);
     this.stuckSince = waiting ? (this.stuckSince ?? Date.now()) : null;
     if (waiting && Date.now() - this.stuckSince > STUCK_MS) {
       console.log('transactions unmined for', STUCK_MS, 'ms from nonce', mined.toString());
       [this.nonce, this.revealed, this.stuckSince] = [null, null, null];
     } else if (waiting && (this.nonce === null || this.revealed === null)) return [];
-    if (!waiting || this.nonce === null || this.nonce < nonce) this.nonce = nonce;
+    if (this.nonce === null || this.nonce < nonce) this.nonce = nonce;
     const memory = waiting ? this.revealed : null;
     this.revealed = new Map(this.ours.map((p, i) => [p, max(states[i][1], memory?.get(p) ?? 0n)]));
 
@@ -274,16 +289,12 @@ export class Bot extends DurableObject {
       await this.ctx.storage.put(`state:${this.env.QTUMD}`, this.state);
       this.dirty = false;
     }
-    if (!pending.length) return [];
-
-    // Reveal on sight: a value only counts if it lands well before the round.
+    // Reveal on sight: a value only counts if it lands well before the round. Every value up to `bound` is tied
+    // to a request already in a block, so a flood of requests is caught up in one go, however many were read.
     const txs = [];
-    for (const p of this.ours) {
-      const want = pending.flatMap((r) => r.picks).filter((pick) => pick.provider.toLowerCase() === p).reduce((m, pick) => (pick.seq > m ? pick.seq : m), 0n);
-      txs.push(...(await this.reveals(p, want)));
-    }
-
-    if (txs.length) await this.sendAll(txs.slice(0, MAX_SENDS));
+    for (const [i, p] of this.ours.entries()) txs.push(...(await this.reveals(p, states[i][2])));
+    if (txs.length) await this.sendAll(txs);
+    if (!pending.length) return [];
 
     // A reveal-only bot runs a provider somewhere else and leaves rounds and fulfils to anyone.
     if (pushed || this.env.REVEAL_ONLY) return [];
@@ -294,16 +305,16 @@ export class Bot extends DurableObject {
     return ready;
   }
 
-  /** Reveal transactions taking provider `p` up to value `want`, counting ones already sent as done. */
+  /** One transaction revealing provider `p`'s values up to `want`, counting ones already sent as done. */
   async reveals(p, want) {
-    const txs = [];
-    for (let seq = this.revealed.get(p) + 1n; seq <= want; seq++) {
-      const value = await this.valueOf(p, Number(seq));
-      if (!value) break;
-      txs.push(['reveal', [p, value]]);
-      this.revealed.set(p, seq);
-    }
-    return txs;
+    const from = this.revealed.get(p) + 1n;
+    if (want < from) return [];
+    const to = want - from < MAX_REVEAL ? want : from + BigInt(MAX_REVEAL) - 1n;
+    const values = await this.valuesOf(p, Number(from), Number(to));
+    if (!values?.length) return [];
+    this.revealed.set(p, from + BigInt(values.length) - 1n);
+    // About 48,000 gas per value, measured.
+    return [['reveal', [p, from, values], 40_000n + 50_000n * BigInt(values.length)]];
   }
 
   /** Biggest gap seen between a block's timestamp and now, the number the contract's LAG_MARGIN must stay above. */
@@ -349,20 +360,24 @@ export class Bot extends DurableObject {
     );
   }
 
-  /** Value `seq` of one of our providers' lists, or null if it is outside the stored list. */
-  async valueOf(provider, seq) {
-    if (!this.lists.has(provider)) {
-      const meta = await this.env.CHAINS.get(metaKey(provider), 'json');
-      this.lists.set(provider, meta && { meta, at: kvCheckpoints(this.env.CHAINS, provider) });
-    }
-    const list = this.lists.get(provider);
-    const index = list && seq - list.meta.firstSeq + 1;
-    if (!list || index < 1 || index > list.meta.length) return null;
-    // A missing chunk leaves this value out, never the other providers or the fulfils.
-    return valueAt(index, list.at, (v, times) => bytesToHex(this.signer.keccakTimes(hexToBytes(v), times))).catch((e) => {
-      console.log('value', seq, 'of', provider, 'unavailable:', e.message);
+  /** Values `from` to `to` of one of our providers' lists, in order, stopping at its end; null if unavailable. */
+  async valuesOf(provider, from, to) {
+    try {
+      if (!this.lists.has(provider)) {
+        const meta = await this.env.CHAINS.get(metaKey(provider), 'json');
+        if (!meta) throw new Error('no list stored');
+        this.lists.set(provider, { meta, at: kvCheckpoints(this.env.CHAINS, provider) });
+      }
+      const { meta, at } = this.lists.get(provider);
+      const first = from - meta.firstSeq + 1;
+      const last = Math.min(to - meta.firstSeq + 1, meta.length);
+      if (first < 1 || first > last) return null;
+      return await valuesAt(first, last, at, (v, times) => bytesToHex(this.signer.keccakTimes(hexToBytes(v), times)));
+    } catch (e) {
+      // A missing chunk leaves these values out, never the other providers or the fulfils.
+      console.log('values', from, 'to', to, 'of', provider, 'unavailable:', e.message);
       return null;
-    });
+    }
   }
 
   /**
@@ -373,7 +388,7 @@ export class Bot extends DurableObject {
     const [w, fee, owed] = await Promise.all([windowStatus(this.env), this.read('fee'), this.read('owed', [this.env.BOT])]);
     this.fee = fee;
     const scoped = w.allowed_targets?.includes(this.env.QTUMD.toLowerCase());
-    const low = !w.live || !scoped || Number(w.remaining_blocks) < 900 || Number(w.remaining_txs) < 300 || BigInt(w.remaining_value) * 10n ** 12n < 20n * fee;
+    const low = !w.live || !scoped || Number(w.remaining_blocks) < 900 || Number(w.remaining_txs) < 300 || BigInt(w.remaining_value) * 10n ** 12n < WINDOW_LOW;
     if (low) {
       // The window tx uses the same account sequence as our EVM transactions, so only open it with none waiting.
       const [mined, pending] = await Promise.all(['latest', 'pending'].map((blockTag) => this.client.getTransactionCount({ address: this.env.BOT, blockTag })));
@@ -384,7 +399,8 @@ export class Bot extends DurableObject {
     }
     if (owed < parseEther('1')) return false;
     const [nonce, gasPrice] = await Promise.all([this.client.getTransactionCount({ address: this.env.BOT, blockTag: 'pending' }), this.client.getGasPrice()]);
-    this.nonce = nonce;
+    // Never below our own count: txs sent over the WebSocket may not have reached the http node yet.
+    if (this.nonce === null || this.nonce < nonce) this.nonce = nonce;
     this.gasPrice = gasPrice;
     await this.sendAll([['withdraw', []]]);
     return true;
@@ -396,7 +412,7 @@ export class Bot extends DurableObject {
    */
   async roll(visitor, tag) {
     const now = Date.now();
-    if (now - (this.cooldown.get(visitor) ?? 0) < ROLL_COOLDOWN_MS) return { status: 429, error: 'one free roll per minute; try again shortly' };
+    if (now - (this.cooldown.get(visitor) ?? 0) < ROLL_COOLDOWN_MS) return { status: 429, error: 'one free roll every 15 s; try again shortly' };
     const day = `day:${new Date(now).toISOString().slice(0, 10)}`;
     const used = (await this.ctx.storage.get(day)) ?? 0;
     if (used >= Number(this.env.DAILY_ROLLS)) return { status: 429, error: 'free rolls are used up for today; connect a wallet' };
@@ -445,7 +461,7 @@ export default {
     // This limit is approximate (per location, synced in the background); the object still enforces the exact one.
     if (pathname === '/roll' && request.method === 'POST' && !env.REVEAL_ONLY) {
       const visitor = request.headers.get('CF-Connecting-IP') ?? 'local';
-      if (!(await env.ROLLS.limit({ key: visitor })).success) return json({ error: 'one free roll per minute; try again shortly' }, 429);
+      if (!(await env.ROLLS.limit({ key: visitor })).success) return json({ error: 'too many free rolls from here; try again in a minute' }, 429);
       const body = await request.json().catch(() => ({}));
       const tag = /^0x[0-9a-fA-F]{64}$/.test(body.tag ?? '') ? body.tag : ZERO;
       const { status = 200, ...out } = await bot(env).roll(visitor, tag).catch((e) => ({ status: 502, error: e.shortMessage ?? e.message }));

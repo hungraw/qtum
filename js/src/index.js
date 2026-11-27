@@ -8,7 +8,7 @@ export const abi = parseAbi([
   'function firstWithTag(bytes32 tag) view returns (uint256)',
   'function requestCount() view returns (uint256)',
   'function currentRound() view returns (uint64)',
-  'function providers(address) view returns (bytes32 head, uint64 revealed, uint64 bound, uint64 nonce)',
+  'function providers(address) view returns (bytes32 head, uint64 revealed, uint64 bound, uint64 nonce, uint64 boundUntil)',
   'function revealedValue(address, uint64) view returns (bytes32)',
   'function revealedAt(address, uint64) view returns (uint64)',
   'function getDefaults() view returns (address[])',
@@ -20,7 +20,7 @@ export const abi = parseAbi([
   'function request(uint32 callbackGas, bytes32 tag) payable returns (uint256 id)',
   'function requestWith(address[] chosen, uint32 callbackGas, bytes32 tag) payable returns (uint256 id)',
   'function setAnchor(address provider, bytes32 anchor, bytes signature)',
-  'function reveal(address provider, bytes32 value)',
+  'function reveal(address provider, uint64 fromSeq, bytes32[] values)',
   'function deliverRound(uint64 round, bytes signature)',
   'function fulfil(uint256 id)',
   'function withdraw()',
@@ -38,7 +38,9 @@ export const testnet = defineChain({
   rpcUrls: { default: { http: ['https://evm-testnet.qore.host'] } },
 });
 
-export const TESTNET_QTUMD = '0x5Fa6b75192294aceA55baAF128A9Dae43FE49984';
+export const TESTNET_QTUMD = '0xb6EAFf4a525E711Cb90bf9DD57c389390a748386';
+// Every Qtumd version still checkable with this library, newest first. A check page should refuse any other address.
+export const TESTNET_VERSIONS = [TESTNET_QTUMD, '0x5Fa6b75192294aceA55baAF128A9Dae43FE49984'];
 
 export const DRAND = {
   url: 'https://api.drand.sh/v2/beacons/evmnet',

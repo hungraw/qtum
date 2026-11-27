@@ -30,6 +30,13 @@ export async function valueAt(k, checkpointAt, hashTimes = hashLoop) {
   return hashTimes(await checkpointAt(i), i * STEP - k);
 }
 
+/** v[first] to v[last], in order. Later values hash to earlier ones, so one pass down from v[last] gives them all. */
+export async function valuesAt(first, last, checkpointAt, hashTimes = hashLoop) {
+  const values = [await valueAt(last, checkpointAt, hashTimes)];
+  for (let k = last - 1; k >= first; k--) values.push(hashTimes(values.at(-1), 1));
+  return values.reverse();
+}
+
 export const chunkKey = (provider, n) => `chain:${provider.toLowerCase()}:${n}`;
 export const metaKey = (provider) => `meta:${provider.toLowerCase()}`;
 
