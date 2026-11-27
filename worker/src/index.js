@@ -62,7 +62,9 @@ export class Bot extends DurableObject {
     if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(Date.now());
   }
 
-  status() {
+  /** Also restarts the schedule if it ever stopped, like the cron trigger. */
+  async status() {
+    await this.start();
     return { lag: this.lag, requests: this.count, open: this.state?.open.length ?? null };
   }
 

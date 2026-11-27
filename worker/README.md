@@ -4,7 +4,7 @@ A Cloudflare Worker that keeps Qtum'd moving. It has no special powers: everythi
 
 - **Two ticks per drand round.** A Durable Object wakes 0.6 s before each round and half a round later. It reveals its providers' values as soon as it sees a request, from our site or any contract, so they land well before the reveal deadline. When a request's round appears, it sends the round and the fulfil in one batch.
 - **`POST /roll`** is the no-wallet demo: the bot makes the request for a visitor, with its reveals in the same batch so they land in the same block. It returns the tx hash; the site reads the receipt and works out the number itself as soon as the round is out. One per visitor per minute, `DAILY_ROLLS` a day.
-- **`GET /status`** shows the biggest block-time lag the bot has seen since it started.
+- **`GET /status`** shows the biggest block-time lag the bot has seen since it started, and restarts the schedule if it ever stopped.
 - **Its own EVM window.** About once a minute it checks its window and opens a new one before blocks, txs or value run low. That tx needs an ML-DSA-87 signature, which takes about 11 ms in JavaScript, over the free plan's 10 ms of CPU. So signing (ML-DSA-87 and secp256k1) and list hashing run in WebAssembly, built from `signer/`.
 - The cron trigger only restarts the schedule if it ever stopped.
 
