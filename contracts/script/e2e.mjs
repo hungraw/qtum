@@ -1,12 +1,15 @@
-// Two full runs on testnet with a spare provider (index 3, not a default) on a short list of its own:
-// one reveal in time (it counts), one reveal after the deadline (left out). Also checks refusals with eth_call.
-// Writes deployments/testnet-run.json. Never point it at a default provider: it replaces that provider's anchor.
+// Two full runs on testnet with a spare provider on a short list of its own: one reveal in time (it counts), one
+// reveal after the deadline (left out). Also checks refusals with eth_call. Writes deployments/testnet-run.json.
+// Needs a testnet account with about 3 QOR (ACCOUNT_ENV, see account.mjs). It registers the post-quantum keys and
+// opens an EVM window if they are missing, and uses provider E2E_PROVIDER (default 3) of the same mnemonic.
 import { readFileSync, writeFileSync, unlinkSync, existsSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { ethers } from 'ethers';
 import { ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
-import { deriveUnifiedAccount } from '@qorechain/sdk';
-import { loadAccount, RPC, RPC_HEADERS } from './account.mjs';
+import { deriveUnifiedAccount, fetchEvmWindow } from '@qorechain/sdk';
+import { loadAccount, RPC, RPC_HEADERS, REST } from './account.mjs';
+import { ensureKey } from './provider-account.mjs';
+import { openWindow } from './window.mjs';
 
 const dep = JSON.parse(readFileSync(new URL('../deployments/testnet.json', import.meta.url)));
 const abi = (n) => JSON.parse(readFileSync(new URL(`../out/${n}.sol/${n}.json`, import.meta.url))).abi;
@@ -15,10 +18,20 @@ const GENESIS = 1727521075;
 const deadline = (round) => GENESIS + (Number(round) - 1) * 3 - 3;
 const sleep = (ms) => new Promise((s) => setTimeout(s, ms));
 
-const { mnemonic } = await loadAccount();
-const providerAccount = await deriveUnifiedAccount(mnemonic, 3);
+const { account, mnemonic } = await loadAccount();
+const providerAccount = await deriveUnifiedAccount(mnemonic, Number(process.env.E2E_PROVIDER ?? 3));
+// Setting an anchor replaces the provider's list, so a default provider's bot could no longer reveal.
+if (dep.defaults.some((d) => d.toLowerCase() === providerAccount.evm.toLowerCase())) throw new Error('E2E_PROVIDER is a default provider');
+for (const a of [account, providerAccount]) {
+  const tx = await ensureKey(a, account);
+  if (tx) console.log('registered key', a.cosmos, tx);
+}
+const win = await fetchEvmWindow({ rest: REST, address: account.cosmos });
+if (!win.live || Number(win.remainingTxs) < 12 || Number(win.remainingValue) < 1_000_000) {
+  console.log('window', (await openWindow(account, { blocks: 2500, maxTxs: 30, maxQor: 2, targets: [dep.qtumd.address] })).hash);
+}
 // Saved before anything is sent, so a crash never leaves a request the provider cannot reveal for.
-const CHAIN_FILE = new URL('../../../e2e-chain.json', import.meta.url);
+const CHAIN_FILE = new URL('../.e2e-chain.json', import.meta.url);
 const req = new ethers.FetchRequest(RPC);
 for (const [k, v] of Object.entries(RPC_HEADERS)) req.setHeader(k, v);
 const provider = new ethers.JsonRpcProvider(req, 9800, { staticNetwork: true });
