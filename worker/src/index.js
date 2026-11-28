@@ -448,6 +448,20 @@ async function waitForRound(round, budget) {
 
 const bot = (env) => env.BOT_DO.get(env.BOT_DO.idFromName('bot'));
 
+// Explorers list a transaction by its Cosmos hash, which the EVM side never shows, and the node's CometBFT RPC sends
+// no CORS header. So the checker asks here: the block's results name both hashes for every EVM transaction.
+async function cosmosHash(env, evm, height) {
+  const res = await fetch(`${env.COMET_URL}/block_results?height=${height}`, { headers: { 'user-agent': 'qtumd-bot' } });
+  const txs = (await res.json()).result?.txs_results ?? [];
+  for (const tx of txs)
+    for (const e of tx.events) {
+      const get = (key) => e.attributes.find((a) => a.key === key)?.value;
+      if (e.type === 'ethereum_tx' && get('ethereumTxHash')?.toLowerCase() === evm && get('txHash')) return get('txHash').toUpperCase();
+    }
+  return null;
+}
+
+
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' } });
 
@@ -466,6 +480,18 @@ export default {
       const tag = /^0x[0-9a-fA-F]{64}$/.test(body.tag ?? '') ? body.tag : ZERO;
       const { status = 200, ...out } = await bot(env).roll(visitor, tag).catch((e) => ({ status: 502, error: e.shortMessage ?? e.message }));
       return json(out, status);
+    }
+    if (pathname === '/tx') {
+      const q = new URL(request.url).searchParams;
+      const evm = q.get('evm')?.toLowerCase() ?? '';
+      const block = q.get('block') ?? '';
+      if (!/^0x[0-9a-f]{64}$/.test(evm) || !/^\d{1,12}$/.test(block)) return json({ error: 'bad query' }, 400);
+      const hash = await cosmosHash(env, evm, block).catch(() => null);
+      if (!hash) return json({ error: 'not found' }, 404);
+      // A mined transaction never changes, so browsers and Cloudflare may keep the answer.
+      const out = json({ hash });
+      out.headers.set('cache-control', 'public, max-age=86400');
+      return out;
     }
     if (pathname === '/status') {
       if (!lastStatus || Date.now() - lastStatus.at > 5000) lastStatus = { at: Date.now(), body: bot(env).status() };
