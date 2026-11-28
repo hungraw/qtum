@@ -21,7 +21,7 @@ Measured on QoreChain testnet. Each row can be rerun with the script named.
 | How late a transaction can join a block after its timestamp (sets the 3 s margin) | 0.8 s typical, 1.85 s at most over 100 | `worker/script/inclusion.mjs` |
 | Foundry tests, then the same tests against 37 planted bugs | 26 pass; 37 of 37 bugs caught | `forge test`, `contracts/test/planted-bugs.sh` |
 
-To rerun rows 1 to 4 with your own testnet account (about 3 QOR from the faucet), put `MNEMONIC` and `EVM_ADDRESS` in an env file and run `cd contracts && forge build && ACCOUNT_ENV=../my.env node script/e2e.mjs`. It registers the post-quantum keys and opens an EVM window if they are missing, and uses a spare provider from the same mnemonic, never a default one.
+To rerun rows 1 to 4 with your own testnet account (about 3 QOR from the faucet), put `MNEMONIC` and `EVM_ADDRESS` in an env file and run `cd contracts && npm install && forge build && ACCOUNT_ENV=../my.env node script/e2e.mjs`. It registers the post-quantum keys and opens an EVM window if they are missing, and uses a spare provider from the same mnemonic, never a default one.
 
 drand rounds in the tests are real ones, and ML-DSA-87 vectors come from a separate library. In Foundry the post-quantum precompiles are a stand-in ([MockPQC.sol](contracts/test/MockPQC.sol)) because a local EVM does not have them; the real precompiles are used on testnet (rows 2 and 3, and the live anchors below).
 
