@@ -23,7 +23,7 @@ Qtum'd was built by one person (Tuan Hung Nguyen) working with an AI coding agen
 3. **Build in small steps with live checks.** Each change ends with `forge test`, the planted-bug script, and for anything on chain a live testnet run (`contracts/script/e2e.mjs`, `worker/script/*.mjs`). Results are in the README table, each with its rerun script.
 4. **Planted bugs check the tests.** `contracts/test/planted-bugs.sh` puts 37 known bugs into the contracts one at a time. The tests catch 37 of 37. A test that cannot catch a bug does not count.
 5. **Separate reviewers.** After the first version, one agent looked for ways to cheat the protocol, another hunted bugs, weak code and slow paths, and a third, fresh agent checked the fixes before deploy. Every finding, its fix and the test or run that proves it is in [docs/review.md](docs/review.md).
-6. **QCAI.** QoreChain's own AI auditor ran once on the deployed source. Each of its 5 findings is answered in [docs/audit](docs/audit/README.md).
+6. **QCAI.** QoreChain's own AI auditor ran twice on the deployed source (65/100 both times). Each finding is answered in [docs/audit](docs/audit/README.md).
 
 ## What the AI got wrong, and how it was caught
 

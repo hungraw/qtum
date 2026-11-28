@@ -22,4 +22,19 @@ QoreChain's AI auditor (QCAI) run on the flattened Qtumd source.
 
 The general tips (use `require` over `if`, add reentrancy guards) do not apply: custom errors are cheaper than `require` strings, and the one external call that sends value (`withdraw`) zeroes the balance before the call.
 
-The contract has not changed since this run: commit f111cd4 is still the last change to `contracts/src`, and the deployed Qtumd is built from it.
+## Second run
+
+- Audit ID: QCAIA-1795885901301-10E1F7B9
+- Date: 2026-11-28 17:11 UTC
+- Same setting and the same file (SHA-256 a132d047…7158e19), so this is a rerun on the deployed source, not on new code.
+- Score: 65/100, risk MEDIUM
+- Report: [report.html](https://qorechain-audit-reports-362958365954.s3.amazonaws.com/audits/QCAIA-1795885901301-10E1F7B9/report.html)
+
+ETH-001, ETH-002, ETH-003 and the ERC note are the same as the first run and have the same answers. Two findings are new:
+
+| ID | Severity | Finding | Resolution | Tests |
+|---|---|---|---|---|
+| ETH-004 | Low | The reveal deadline uses `block.timestamp`, which a block producer might shift | No change. A shift can only decide whether a value revealed right at the deadline counts; a value left out does not stop the result. The deadline is 3 s before the drand round, so no shift lets anyone see the round early. Our bots reveal with 1 to 3 s to spare (12 of 12 counted, see the README). | `test_lateRevealIsLeftOut`, `test_fulfilWaitsForRoundAndDeadline`, `worker/script/reveal-timing.mjs` (live) |
+| ETH-005 | Medium | `reveal` loops over `values`, which could be long enough to run out of gas | No change, on purpose. Each value must hash to the one before, so only the provider's real values pass, and a batch that is too long only fails for the caller who sent it. An unbounded batch is the fix for a flood attack found in our review: a cap would let someone push an honest provider's value past its deadline with many requests in one transaction. | `test_oneRevealCatchesUpABacklog`; planted bugs "a batch checks every value against the old head", "head not moved after a reveal" |
+
+The contract has not changed since these runs: commit f111cd4 is still the last change to `contracts/src`, and the deployed Qtumd is built from it.

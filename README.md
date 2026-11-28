@@ -37,7 +37,7 @@ drand rounds in the tests are real ones, and ML-DSA-87 vectors come from a separ
 |---|---|---|
 | Scoped EVM window | Each bot opens its own window limited to the Qtumd contract, 1,000 txs, 10 QOR and 17,280 blocks, and renews it before it runs low ([worker/src/index.js](worker/src/index.js), `upkeep`) | Window of `qor1w04j8683s9pkj8mq7rlj70klsh99gcazleuk7j` or `qor1z2y5sf290ej95a9hht0y60jv49mxrjtl2df9mv` on the testnet REST API |
 | pqcVerify | [QorePQC.sol](contracts/src/QorePQC.sol) calls `0x0A01` (verify) and `0x0A02` (key status, proven ML-DSA-87 keys only). Used for provider anchors (`setAnchor`) and default-list changes (`proposeDefaults`) | Live anchors on the current contract: `0xa6c1ea6a4684b50d0c65c9ff985f018ca169649230bb9a210701fb25c8b5acc5`, `0x6c64b99c26180f7301d19a6812e8459336aefd462c7f471d8d22a868291067ef`. Tests: `test_anchorNeedsTheProvidersSignature`, `test_anchorNeedsProvenKey`, `test_defaultsChangeOnlyWithAdminSignatureAndAfterADay` |
-| QCAI audit | [docs/audit](docs/audit/README.md) | 65/100, 5 findings, each answered. Run on the deployed source (commit f111cd4), unchanged since |
+| QCAI audit | [docs/audit](docs/audit/README.md) | Two runs on the deployed source (commit f111cd4, unchanged since): 65/100 both times, every finding answered |
 | Foundry tests | [contracts/test](contracts/test) | `cd contracts && forge test`; CI runs them on every push |
 | MIT licence | [LICENSE](LICENSE) | |
 | Testnet addresses | Below | |
