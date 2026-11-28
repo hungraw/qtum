@@ -2,7 +2,7 @@
 
 QoreChain's AI auditor (QCAI) run on the flattened Qtumd source.
 
-## Stage 1
+## Run
 
 - Audit ID: QCAIA-1795795976578-AF3CFC03
 - Date: 2026-11-27 16:12 UTC
@@ -22,6 +22,4 @@ QoreChain's AI auditor (QCAI) run on the flattened Qtumd source.
 
 The general tips (use `require` over `if`, add reentrancy guards) do not apply: custom errors are cheaper than `require` strings, and the one external call that sends value (`withdraw`) zeroes the balance before the call.
 
-## Stage 2
-
-To run on the final deployed source before submission.
+The contract has not changed since this run: commit f111cd4 is still the last change to `contracts/src`, and the deployed Qtumd is built from it.
