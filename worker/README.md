@@ -40,7 +40,7 @@ cd signer && cargo build --release --target wasm32-unknown-unknown && cp target/
 - `node script/roll-timing.mjs [rolls] [bot url]` times demo rolls the way the site does them.
 - `node script/inclusion.mjs [txs] [clock offset ms]` measures how long after a block's timestamp a transaction can still land in it, the number `LAG_MARGIN` must cover.
 - `node script/reveal-timing.mjs [requests]` sends requests from the test account, not through the bot, and prints how long before each deadline the reveals landed.
-- `node script/usage.mjs [hours]` prints Cloudflare usage against the free daily limits, using the wrangler login. Under 24 hours it also scales the figures up to a day.
+- `node script/usage.mjs [hours]` prints Cloudflare usage against the free daily limits, using the wrangler login. Under 24 hours it also scales the figures up to a day. For the second account, run it with `XDG_CONFIG_HOME=~/.config/wrangler-account2`.
 
 ## Providers
 `node script/setup-provider.mjs <index> [length]` makes a provider list (21,000,000 values by default), keeps every 100th value for the bot, and registers the list's end on chain with the provider's ML-DSA-87 signature. The secret seed and the bot's file stay outside the repo in `../../providers/<address>/`.
