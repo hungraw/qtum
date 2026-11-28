@@ -65,7 +65,7 @@
 
     <section class="try" id="try" aria-labelledby="try-title">
       <h2 id="try-title">Try it out</h2>
-      <p class="lead"><span id="guest">No wallet needed. <button class="connect" id="connect">Connect QoreX</button> if you want more rolls.</span><span id="signed" hidden>Rolling from your QoreX wallet <b id="account"></b>. <button class="connect" id="logout">Log out</button></span></p>
+      <p class="lead"><span id="guest">No wallet needed. <button class="connect" id="connect">Connect QoreX</button> if you want more rolls.</span><span id="wrongnet" hidden>Switch QoreX to testnet in the wallet, then come back here. Free rolls work until then.</span><span id="signed" hidden>Rolling from your QoreX wallet <b id="account"></b>. <button class="connect" id="logout">Log out</button></span></p>
 
       <div class="demos">
         <div class="demo">
@@ -118,8 +118,8 @@
         </details>
         <details>
           <summary>Can I run my own provider?</summary>
-          <p>Yes, and nobody has to let you in. Make a hash chain, sign its last value with your QoreChain post-quantum key and post it to the contract. It checks the signature, not who you are. The <a href="https://github.com/hungraw/qtum/blob/main/worker/script/setup-provider.mjs" target="_blank" rel="noopener">setup script</a> in the repo does this, and a copy of our bot reveals your values for you.</p>
-          <p>Apps that trust no one else can name their own providers on each request. One honest provider is enough to keep a result unpredictable, even after Q&#8209;Day.</p>
+          <p>Yes. Anyone can register one: the contract only checks that the provider's list is signed with its own ML-DSA-87 key. The <a href="https://github.com/hungraw/qtum/blob/main/worker/README.md#providers" target="_blank" rel="noopener">provider guide</a> covers making a list, registering it and running a bot that reveals its values.</p>
+          <p>Apps can pass their own providers with <code>requestWith</code> instead of the default list. One honest provider is enough to keep a result unpredictable, even after Q&#8209;Day.</p>
         </details>
         <details>
           <summary>How do I use it in my contract?</summary>

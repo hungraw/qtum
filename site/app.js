@@ -159,31 +159,24 @@ addEventListener('eip6963:announceProvider', (e) => {
 });
 dispatchEvent(new Event('eip6963:requestProvider'));
 
-// No QoreX: the button opens its store page. With QoreX it asks for an account and for testnet, and every answer
-// shows on the button itself. Once in, rolls come from the wallet and the line offers a log out instead.
+// No QoreX: the button opens its store page. With QoreX on testnet it connects; once in, rolls come from the wallet
+// and the line offers a log out instead.
 const STORE = 'https://chromewebstore.google.com/detail/qorex/cflpnggbnnifibblifgbeobogdpfjpcg';
-const TESTNET = `0x${testnet.id.toString(16)}`;
 let asked = null;
 function signIn(account) {
   asked = null;
   wallet = createWalletClient({ account, chain: testnet, transport: custom(qorex) });
   $('account').textContent = short(account);
   $('guest').hidden = true;
+  $('wrongnet').hidden = true;
   $('signed').hidden = false;
 }
 function signOut() {
   wallet = null;
   $('connect').textContent = 'Connect QoreX';
   $('guest').hidden = false;
+  $('wrongnet').hidden = true;
   $('signed').hidden = true;
-}
-async function toTestnet() {
-  try {
-    await qorex.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: TESTNET }] });
-  } catch (e) {
-    if (e.code !== 4902) throw e;
-    await qorex.request({ method: 'wallet_addEthereumChain', params: [{ chainId: TESTNET, chainName: testnet.name, nativeCurrency: testnet.nativeCurrency, rpcUrls: testnet.rpcUrls.default.http }] });
-  }
 }
 $('connect').onclick = async () => {
   const button = $('connect');
@@ -191,10 +184,11 @@ $('connect').onclick = async () => {
   try {
     const [account] = await qorex.request({ method: 'eth_requestAccounts' });
     if (Number(await qorex.request({ method: 'eth_chainId' })) !== testnet.id) {
+      // A site cannot switch QoreX's network; the visitor does it in the wallet, and coming back finishes the connect.
       asked = account;
-      // If QoreX cannot switch for us, switching by hand in QoreX finishes the connect (see chainChanged below).
-      await toTestnet().catch(() => {});
-      if (Number(await qorex.request({ method: 'eth_chainId' })) !== testnet.id) return (button.textContent = 'Switch QoreX to testnet first');
+      $('guest').hidden = true;
+      $('wrongnet').hidden = false;
+      return;
     }
     signIn(account);
   } catch (e) {
@@ -235,7 +229,7 @@ async function run(tag, strip, status, shown, started, names = '') {
   const [event] = parseEventLogs({ abi, logs: receipt.logs, eventName: 'Requested' });
   if (!event) throw new Error('the request failed');
   const { id, round } = event.args;
-  const link = `check.html?id=${id}${names}`;
+  const link = `${typeof CHECK_PAGE === "string" ? CHECK_PAGE : "check.html"}?id=${id}${names}`;
   const done = `Request ${id} done. <a class="stroke" href="${link}">Check it yourself</a>`;
 
   // The countdown runs on its own timer: a chain read can take a second, and must not freeze or skip it.
