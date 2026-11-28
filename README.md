@@ -1,10 +1,16 @@
 # Qtum'd
 
+![Qtum'd: randomness nobody can rig](docs/media/cover.png)
+
 Fair random numbers on QoreChain that nobody controls, and that stay fair after Q-Day.
 
 An app asks for a random number. The result mixes a drand round, which nobody can know in advance today, with secret values from providers, fixed in advance by hash lists and guarded by ML-DSA-87 signatures, so they stay secret after Q-Day. A late or missing provider is left out and the result still comes. Testnet only.
 
-**Live demo: [qtumd.pages.dev](https://qtumd.pages.dev)**. Roll a number or pick a giveaway winner with no wallet, then open the check page: it recomputes the result in your browser from the chain and drand, without trusting our server.
+**Live demo: [qtumd.pages.dev](https://qtumd.pages.dev)** · **Video: [docs/media/qtumd.mp4](docs/media/qtumd.mp4)** (77 s). Roll a number or pick a giveaway winner with no wallet, then open the check page: it recomputes the result in your browser from the chain and drand, without trusting our server.
+
+| Home | Roll | Check page |
+|---|---|---|
+| ![Home](docs/media/site-hero.png) | ![Roll a number](docs/media/site-roll.png) | ![Check page](docs/media/site-check.png) |
 
 ## Results
 
@@ -35,7 +41,7 @@ drand rounds in the tests are real ones, and ML-DSA-87 vectors come from a separ
 | Foundry tests | [contracts/test](contracts/test) | `cd contracts && forge test`; CI runs them on every push |
 | MIT licence | [LICENSE](LICENSE) | |
 | Testnet addresses | Below | |
-| Featured image, video | To do | |
+| Featured image, video | [cover.png](docs/media/cover.png) (16:9), [qtumd.mp4](docs/media/qtumd.mp4) (77 s) | |
 
 ## Addresses (QoreChain testnet, chain 9800)
 
@@ -62,6 +68,7 @@ drand rounds in the tests are real ones, and ML-DSA-87 vectors come from a separ
 - [randa-mu/bls-solidity](https://github.com/randa-mu/bls-solidity) (MIT), copied unchanged into `contracts/src/vendor/randa-mu/`, for checking drand signatures.
 - [drand](https://drand.love) evmnet beacon.
 - QoreChain kits: `@qorechain/sdk`.
+- Voice in the video: [ElevenLabs](https://elevenlabs.io). Video made with Remotion.
 - [noble](https://paulmillr.com/noble/) curves, hashes and post-quantum; viem; ethers; Foundry and forge-std; Cloudflare Workers.
 
 ## Licence
