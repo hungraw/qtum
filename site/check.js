@@ -19,6 +19,7 @@ function verdict(text, lines, bad = false) {
   $('summary').replaceChildren(...lines.map((l) => {
     const li = document.createElement('li');
     const span = document.createElement('span');
+    if (l.warn) { li.className = 'warn'; l = l.warn; }
     span.append(...[l].flat());
     li.append(span);
     return li;
@@ -131,7 +132,7 @@ async function check(id) {
 
   const tag = asked?.args.tag;
   const giveaway = tag && tag !== ZERO;
-  if (!giveaway) return verdict(['Result: ', pill(roll)], [...lines, 'As a roll from 1 to 100 (result mod 100 + 1)']);
+  if (!giveaway) return verdict(['Result: ', pill(roll)], [...lines, { warn: 'As a roll from 1 to 100 (result mod 100 + 1)' }]);
   if (!size) return verdict(['Result: ', pill(roll)], [...lines, 'A giveaway draw: open it from its own link to see which name won']);
 
   const k = Number(BigInt(r.result) % BigInt(size));
@@ -145,7 +146,7 @@ async function check(id) {
     const when = new Date((roundTime(earlier.round) - 7) * 1000).toUTCString();
     const same = earlier.requester === own.requester ? 'the same requester as this one' : `${short(earlier.requester)}, not this request's ${short(own.requester)}`;
     item('info', 'Not the first roll', 'Not the first roll', `Rolled around ${when}, by ${same}. If that was the host, this may be one of several tries.`);
-    firstLine = [Object.assign(document.createElement('a'), { href: `?id=${first}&n=${size}`, textContent: 'Not the first roll' }), ' of this list'];
+    firstLine = { warn: [Object.assign(document.createElement('a'), { href: `?id=${first}&n=${size}`, textContent: 'Not the first roll' }), ' of this list'] };
   }
   verdict(['Result: ', pill(ordinal(k + 1)), ` of ${size}`], [...lines, firstLine]);
 }

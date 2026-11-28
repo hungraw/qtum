@@ -256,7 +256,8 @@ async function run(tag, strip, status, shown, started, names = '') {
         if (!own) {
           own = await computeResult({ publicClient, qtumd, id, inputs: inputs ?? undefined });
           if (own) {
-            shown(own.result);
+            // The giveaway waits here until its roulette has landed, so "done" shows with the winner.
+            await shown(own.result);
             show(2);
             status.innerHTML = done;
           }
@@ -346,29 +347,37 @@ $('pick').onclick = async () => {
   let target = null;
   let spin = null;
   const spinner = async () => {
-    for (let delay = 90; ; ) {
-      live.forEach((b, i) => b.classList.toggle('at', i === pos % live.length));
-      if (target !== null && delay > 260 && pos % live.length === target) return;
+    const n = live.length;
+    let left = null;
+    for (let delay = 90; ; pos++) {
+      live.forEach((b, i) => b.classList.toggle('at', i === pos % n));
+      if (target !== null) {
+        // Slow down over a few steps that end exactly on the winner.
+        left ??= 3 + (((target - pos - 3) % n) + n) % n;
+        if (left-- === 0) return;
+        delay = Math.min(delay * 1.18, 320);
+      }
       await sleep(delay);
-      pos++;
-      if (target !== null) delay *= 1.12;
     }
   };
   try {
     const nameOf = (result) => list[Number(BigInt(result) % BigInt(list.length))];
     const out = await run(
       listTag(list), $('pick-strip'), $('pick-status'),
-      (result) => (target = live.findIndex((b) => cleanNames(b.textContent)[0] === nameOf(result))),
+      (result) => {
+        target = live.findIndex((b) => cleanNames(b.textContent)[0] === nameOf(result));
+        return spin.then(() => {
+          live[target].classList.add('won');
+          buzz(live[target]);
+        });
+      },
       () => (spin = spinner()),
       `&n=${list.length}`,
     );
     if (target === null) target = 0;
     await spin;
-    if (out) {
-      winLink = out.link;
-      live[target].classList.add('won');
-      buzz(live[target]);
-    }
+    if (out) winLink = out.link;
+    else clearWin();
   } catch (e) {
     target = target ?? 0;
     if (spin) await spin;
