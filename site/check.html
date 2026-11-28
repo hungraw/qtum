@@ -3,34 +3,53 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Check a result</title>
+  <title>Check a result - Qtum'd</title>
   <meta name="description" content="Recompute a Qtum'd result in your browser from QoreChain and drand.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400&family=Instrument+Serif&family=Newsreader:opsz@6..72&family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <script type="importmap">{ "imports": { "viem": "https://esm.sh/viem@2.57.18" } }</script>
+  <script type="importmap">{ "imports": { "viem": "https://esm.sh/viem@2.57.18?bundle" } }</script>
 </head>
-<body>
-  <div class="page-head">
-    <p class="small"><a href="./">Qtum'd</a></p>
-    <h1 class="page-title">Check a result</h1>
-  </div>
+<body class="checkpage">
+  <nav class="nav solid">
+    <a class="mark" href="./">Qtum'd</a>
+    <div class="links">
+      <a href="./#how">how it works</a>
+      <a href="./#try">try it out</a>
+      <a href="./#about">about</a>
+      <a href="check.html">checker</a>
+    </div>
+    <a class="gh" href="https://github.com/hungraw/qtum">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+      GitHub
+    </a>
+  </nav>
 
-  <main>
-    <section class="card">
-      <p>Every check on this page runs in your browser. It reads the request from QoreChain testnet, fetches the round from drand directly, and recomputes the result. Nothing comes from our bot.</p>
-      <form class="row" id="form">
-        <label class="label" for="id">Request</label>
-        <input class="input" id="id" inputmode="numeric" autocomplete="off">
+  <main class="check">
+    <section class="verdict-area" aria-live="polite">
+      <h1 class="headline" id="headline">Check a result</h1>
+      <ul class="summary" id="summary"></ul>
+      <p class="local">Recomputed <span class="pill" id="local">locally</span> in your browser.</p>
+      <form class="lookup" id="form">
+        <label class="sr" for="id">Request number</label>
+        <input id="id" inputmode="numeric" autocomplete="off" placeholder="Request number">
         <button>Check</button>
       </form>
     </section>
 
-    <section class="card" id="out" hidden>
-      <ol class="checks" id="checks"></ol>
-    </section>
+    <details id="out" hidden>
+      <summary>How this was checked</summary>
+      <ol class="flow" id="checks"></ol>
+      <ol class="flow" id="list-checks"></ol>
+    </details>
   </main>
+
+  <footer class="foot">
+    <a class="mark" href="./">Qtum'd</a>
+    <p>Made by <a href="https://x.com/rawxbt">@rawxbt</a> for QoreChain's Build Before Q-Day hackathon.</p>
+    <p class="small">MIT licence. <a href="https://github.com/hungraw/qtum">Source on GitHub</a></p>
+  </footer>
 
   <script type="module" src="check.js"></script>
 </body>

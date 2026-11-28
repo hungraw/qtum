@@ -4,70 +4,143 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Qtum'd</title>
-  <meta name="description" content="Random numbers on QoreChain that nobody can rig, today or after Q-Day.">
+  <meta name="description" content="Unriggable randomness for QoreChain, today and after Q-Day.">
   <link rel="preconnect" href="https://qtumd-bot.linkdrop-raw.workers.dev" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400&family=Instrument+Serif&family=Newsreader:opsz@6..72&family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <script type="importmap">{ "imports": { "viem": "https://esm.sh/viem@2.57.18" } }</script>
+  <script type="importmap">{ "imports": { "viem": "https://esm.sh/viem@2.57.18?bundle" } }</script>
 </head>
 <body>
-  <header class="hero">
-    <div class="maths" aria-hidden="true"></div>
+  <nav class="nav" id="nav">
+    <a class="mark" href="./">Qtum'd</a>
+    <div class="links">
+      <a href="#how">how it works</a>
+      <a href="#try">try it out</a>
+      <a href="#about">about</a>
+      <a href="check.html">checker</a>
+    </div>
+    <a class="gh" href="https://github.com/hungraw/qtum">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+      GitHub
+    </a>
+  </nav>
+
+  <header class="hero" id="hero">
+    <div class="maths" id="maths" aria-hidden="true"></div>
     <div class="hero-inner">
       <h1 class="logo" aria-label="Qtum'd">Qt<span class="u" id="u">u</span>m'd</h1>
-      <p class="hero-line">Random numbers on QoreChain that nobody can rig, today or after Q-Day.</p>
+      <p class="hero-line">Unriggable randomness for <span class="pill">QoreChain</span></p>
     </div>
   </header>
 
+  <div class="belt" aria-hidden="true"><div class="track" id="track"></div></div>
+
   <main>
-    <section class="card" aria-labelledby="roll-title">
-      <h2 class="card-title" id="roll-title">Roll</h2>
-      <div class="roll">
+    <section class="how" id="how" aria-labelledby="how-title">
+      <h2 id="how-title">How it works</h2>
+      <p class="lead">drand is safe today, but <a href="https://docs.drand.love/docs/timelock-encryption/" target="_blank" rel="noopener">not against quantum computers</a>. Qtum'd mixes every drand round with quantum-safe randomness, keeping results unriggable even after Q&#8209;Day.</p>
+
+      <div class="mix">
         <div>
-          <p class="label">Your number, 1 to 100</p>
-          <div class="number" id="number" aria-live="polite">&ndash;</div>
+          <code class="token" id="mix-round">round</code>
+          <b>drand round</b>
+          <span>Public, checked on chain. Fair today, not quantum-proof.</span>
         </div>
-        <button id="roll">Roll</button>
-      </div>
-      <ol class="strip" id="strip" hidden></ol>
-      <p class="status small" id="roll-status"></p>
-    </section>
-
-    <section aria-labelledby="rounds-title">
-      <h2 class="card-title" id="rounds-title">drand rounds</h2>
-      <div class="rounds" id="rounds" aria-live="off"></div>
-      <p class="small" style="margin-top: 8px">A new round every 3 seconds. Each request waits for a round that does not exist yet.</p>
-    </section>
-
-    <section class="card" aria-labelledby="pick-title">
-      <h2 class="card-title" id="pick-title">Giveaway picker</h2>
-      <p class="label"><label for="names">Names, one per line</label></p>
-      <textarea id="names" spellcheck="false"></textarea>
-      <div class="row">
-        <span class="small" id="pick-count">0 names</span>
-        <button class="quiet" id="pick">Pick a winner</button>
-      </div>
-      <ol class="strip" id="pick-strip" hidden></ol>
-      <p class="status small" id="pick-status"></p>
-      <div id="pick-result" hidden>
-        <p class="winner" id="winner"></p>
-        <p class="small"><a id="pick-link" href="#">Proof link</a>: anyone can open it and check the draw.</p>
+        <i aria-hidden="true">+</i>
+        <div>
+          <code class="token">ML-DSA-87</code>
+          <b>Quantum-safe values</b>
+          <span>Fixed ahead by hash chains. Still secret after Q&#8209;Day.</span>
+        </div>
+        <i aria-hidden="true">=</i>
+        <div>
+          <code class="token result" id="mix-num">73</code>
+          <b>Your number</b>
+          <span>Mixed on chain in about 8 s. Anyone can check it.</span>
+        </div>
       </div>
     </section>
 
-    <section class="card" aria-labelledby="why-title">
-      <h2 class="card-title" id="why-title">Why it matters</h2>
-      <p>A smart contract cannot roll dice by itself. Every node has to reach the same answer, so there is no private source of chance. On QoreChain the usual fallbacks are empty: <code>blockhash</code> returns 0 and <code>prevrandao</code> never changes, so a contract that reads them gets the same number every time.</p>
-      <p>Qtum'd mixes three things. A drand round, which the contract checks against drand's public key, so nobody can choose it. A value from each provider's hash list, fixed long before the round, so the result stays safe even after a quantum computer could forge drand's signature. And an ML-DSA-87 signature on each provider's list, checked by QoreChain's <code>pqcVerify</code>, so nobody can swap a provider's list.</p>
-      <p>Anyone can deliver a round, reveal a value or finish a request. Providers reveal before the round is out, so none of them knows the result. A value revealed too late is left out, so no provider can hold up or steer a result.</p>
-      <p><a href="check.html">Check any result yourself</a></p>
+    <section class="try" id="try" aria-labelledby="try-title">
+      <h2 id="try-title">Try it out</h2>
+      <p class="lead"><span id="guest">No wallet needed. <button class="connect" id="connect">Connect QoreX</button> if you want more rolls.</span><span id="signed" hidden>Rolling from your QoreX wallet <b id="account"></b>. <button class="connect" id="logout">Log out</button></span></p>
+
+      <div class="demos">
+        <div class="demo">
+          <h3>Roll a number</h3>
+          <div class="stage">
+            <ol class="steps" id="strip" hidden></ol>
+            <span class="pill num" id="number" aria-live="polite">?</span>
+          </div>
+          <div class="bar">
+            <p class="status" id="roll-status"></p>
+            <button id="roll">Roll</button>
+          </div>
+        </div>
+
+        <div class="demo">
+          <h3>Pick a winner</h3>
+          <div class="stage">
+            <ol class="steps" id="pick-strip" hidden></ol>
+            <div class="names" id="names" aria-label="Names in the draw. Tap one to leave it out."></div>
+          </div>
+          <div class="bar">
+            <p class="status" id="pick-status"></p>
+            <button id="pick">Pick</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="about" id="about" aria-labelledby="about-title">
+      <h2 id="about-title">About</h2>
+      <p class="lead">Built for QoreChain's Build Before Q&#8209;Day hackathon. Runs on QoreChain testnet.</p>
+
+      <h3 class="faq-title">Frequent questions</h3>
+      <div class="faq">
+        <details>
+          <summary>Why does QoreChain need this?</summary>
+          <p>A contract cannot make randomness by itself: every node must reach the same answer, so anything it works out, anyone can work out too.</p>
+          <p>The usual shortcut is empty on QoreChain testnet: <code>blockhash</code> returns 0, so a contract that uses it reads the same number every time.</p>
+          <p>For example, <a href="https://build.qorechain.io/p/quantum-flip">Quantum Flip</a> says in its own docs that every flip on testnet is fully predictable for this reason, and that a real version would need commit-reveal or a VRF.</p>
+        </details>
+        <details>
+          <summary>Why not just use drand?</summary>
+          <p>drand is fair today, but its signatures are not post-quantum: once a quantum computer can forge them, rounds could be known early.</p>
+          <p>Qtum'd provider values are fixed in advance and guarded by ML-DSA-87, a post-quantum signature, so someone who can forge drand still <a href="https://github.com/hungraw/qtum/blob/main/docs/protocol.md#after-q-day" target="_blank" rel="noopener">cannot predict a result</a>.</p>
+        </details>
+        <details>
+          <summary>What if a provider cheats or goes quiet?</summary>
+          <p>It cannot pick its value: each one is fixed in advance by a hash chain. All it can do is reveal or stay quiet, so at most it chooses between two results, never a number.</p>
+          <p>It must decide 3 s before the drand round, so today it cannot even tell which result each choice gives. A missing value is left out and the result still comes on time.</p>
+        </details>
+        <details>
+          <summary>Can I run my own provider?</summary>
+          <p>Yes, and nobody has to let you in. Make a hash chain, sign its last value with your QoreChain post-quantum key and post it to the contract. It checks the signature, not who you are. The <a href="https://github.com/hungraw/qtum/blob/main/worker/script/setup-provider.mjs" target="_blank" rel="noopener">setup script</a> in the repo does this, and a copy of our bot reveals your values for you.</p>
+          <p>Apps that trust no one else can name their own providers on each request. One honest provider is enough to keep a result unpredictable, even after Q&#8209;Day.</p>
+        </details>
+        <details>
+          <summary>How do I use it in my contract?</summary>
+          <p>Call <code>request</code> on the Qtumd contract with the fee from <code>quote</code>, and Qtum'd calls your contract's <code>onRandom</code> with the result. The JavaScript library in the repo does the same from an app, and can recheck any result.</p>
+        </details>
+      </div>
+
+      <ul class="reading">
+        <li><a href="https://github.com/hungraw/qtum/blob/main/docs/protocol.md">How a result is made</a></li>
+        <li><a href="https://github.com/hungraw/qtum/blob/main/docs/threat-model.md">Threat model</a></li>
+        <li><a href="https://github.com/hungraw/qtum/blob/main/docs/audit/README.md">QCAI audit</a></li>
+        <li><a href="check.html">Check a result</a></li>
+      </ul>
+      <p class="addr">Qtum'd contract on QoreChain testnet: <code id="contract"></code></p>
     </section>
   </main>
 
-  <footer class="small">
-    QoreChain testnet. Contract <code id="contract"></code>
+  <footer class="foot">
+    <a class="mark" href="./">Qtum'd</a>
+    <p>Made by <a href="https://x.com/rawxbt">@rawxbt</a> for QoreChain's Build Before Q&#8209;Day hackathon.</p>
+    <p class="small">MIT licence. <a href="https://github.com/hungraw/qtum">Source on GitHub</a></p>
   </footer>
 
   <script type="module" src="app.js"></script>

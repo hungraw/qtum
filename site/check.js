@@ -1,73 +1,182 @@
-import { parseEventLogs } from 'viem';
-import { publicClient, qtumd as latest, isOurs, abi, checkResult, short, listTag, cleanNames, roundTime } from './chain.js';
+import { publicClient, qtumd as latest, isOurs, abi, checkResult, short, roundTime, DRAND, BOT } from './chain.js';
 
 const params = new URLSearchParams(location.search);
-let names = [];
-try {
-  names = cleanNames(decodeURIComponent(location.hash.slice(1)));
-} catch {}
+// A giveaway link says how many names were in the draw: check.html?id=31&n=8
+let size = Number(params.get('n')) || 0;
 const $ = (id) => document.getElementById(id);
 // Links name the Qtumd version they were made on. Only our own versions are checked: a look-alike contract could
 // report anything.
 const qtumd = params.get('q') ?? latest;
 
-function item(title, verdict, detail, hash = '') {
-  const li = document.createElement('li');
-  li.innerHTML = `<p class="label"></p><p class="verdict"></p><p class="small"></p><code class="break"></code>`;
-  li.children[0].textContent = title;
-  li.children[1].textContent = verdict === true ? 'Matches' : verdict === false ? 'Does not match' : verdict;
-  li.children[1].classList.add(verdict === true ? 'ok' : verdict === false ? 'bad' : 'plain');
-  li.children[2].textContent = detail;
-  li.children[3].textContent = hash;
-  $('checks').append(li);
+// The answer leads: a plain headline, a few short lines under it, and every check below. A line is text, or
+// an array of text and elements.
+function verdict(text, lines, bad = false) {
+  $('headline').replaceChildren(...[text].flat());
+  $('local').parentElement.hidden = true;
+  $('headline').classList.toggle('bad', bad);
+  $('out').hidden = !$('checks').children.length;
+  $('out').open = true;
+  $('summary').replaceChildren(...lines.map((l) => {
+    const li = document.createElement('li');
+    const span = document.createElement('span');
+    span.append(...[l].flat());
+    li.append(span);
+    return li;
+  }));
 }
 
+// drand's own copy of a round: the public proof anyone can open.
+const proof = (round, text) => Object.assign(document.createElement('a'), { className: 'stroke', href: `${DRAND.url}/rounds/${round}`, target: '_blank', rel: 'noopener', textContent: text });
+
+const ICON = {
+  ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  bad: '<path d="M6 6l12 12M18 6L6 18"/>',
+  out: '<path d="M6 12h12"/>',
+  sum: '<path class="fill" d="M12 2.5l2.6 6.9 6.9 2.6-6.9 2.6L12 21.5l-2.6-6.9L2.5 12l6.9-2.6z"/>',
+  info: '<path d="M12 11v6M12 7.5v.5"/>',
+  pq: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  win: '<path d="M4 18h16M5 18l-1-10 5 4 3-6 3 6 5-4-1 10"/>',
+};
+let list = null;
+
+// One check: an icon, a title, a sentence (text, or an array of text and elements) and a shortened hash.
+// A hash links to `href`, or copies itself when clicked.
+function item(icon, label, title, detail, hash = '', href = '') {
+  const li = document.createElement('li');
+  li.innerHTML = `<span class="ic ${icon}" role="img"><svg viewBox="0 0 24 24">${ICON[icon]}</svg></span><span class="t"></span><span class="d"></span>`;
+  li.children[0].setAttribute('aria-label', label);
+  li.children[1].append(title);
+  li.children[2].append(...[detail].flat());
+  // Cards under the sum explain the result rather than check it, so their icon sits large in the background.
+  if (list) li.classList.add('bg');
+  if (hash) {
+    const a = Object.assign(document.createElement(href ? 'a' : 'button'), { className: 'hash', textContent: short(hash), title: hash });
+    if (href) Object.assign(a, { href, target: '_blank', rel: 'noopener' });
+    else a.onclick = () => navigator.clipboard.writeText(hash).then(() => (a.textContent = 'Copied'), () => {});
+    li.append(a);
+  }
+  (list ?? $('checks')).append(li);
+}
+const pill = (text) => Object.assign(document.createElement('span'), { className: 'pill', textContent: text });
+
+// The request's own event, found without a transaction hash in the link. The node searches at most about 9,000 blocks
+// at a time, so start near the block the round's time points to and widen from there.
+// A known block: with the head it gives the chain's pace, so the guess needs no extra lookup.
+const REF = { number: 10893809n, time: 1795846426 };
+async function findRequest(id) {
+  const [head, own] = await Promise.all([publicClient.getBlock(), publicClient.readContract({ address: qtumd, abi, functionName: 'getRequest', args: [BigInt(id)] })]);
+  const perBlock = (Number(head.timestamp) - REF.time) / Number(head.number - REF.number);
+  const guess = head.number - BigInt(Math.round((Number(head.timestamp) - roundTime(own.round)) / perBlock));
+  const logs = (name, from) =>
+    publicClient.getLogs({ address: qtumd, event: abi.find((x) => x.name === name), args: { id: BigInt(id) }, fromBlock: from, toBlock: from + 7999n > head.number ? head.number : from + 7999n });
+  for (let k = 0; k < 8; k++) {
+    for (const from of k ? [guess + BigInt(k * 8000 - 4000), guess - BigInt(k * 8000 + 4000)] : [guess - 4000n]) {
+      if (from > head.number) continue;
+      // The result is written a few blocks after the request, almost always in the same window.
+      const [[asked], [done]] = await Promise.all([logs('Requested', from), logs('Fulfilled', from)]);
+      if (asked) return { asked, done: done ?? (await logs('Fulfilled', asked.blockNumber))[0] };
+    }
+  }
+  return {};
+}
+
+// Explorers list a transaction by its Cosmos hash; the bot looks it up, since the node will not answer a browser.
+const txLink = (done) =>
+  fetch(`${BOT}/tx?evm=${done.transactionHash}&block=${done.blockNumber}`)
+    .then((r) => (r.ok ? r.json() : {}))
+    .then(({ hash }) => hash && `https://atomscan.com/testnet/qorechaintestnet/transactions/${hash}`)
+    .catch(() => null);
+const ordinal = (n) => `${n}${[, 'st', 'nd', 'rd'][(n % 100 >> 3) ^ 1 && n % 10] || 'th'}`;
+const ZERO = `0x${'00'.repeat(32)}`;
+const op = (sign) => $('checks').append(Object.assign(document.createElement('li'), { className: 'op', textContent: sign, ariaHidden: 'true' }));
+const yes = (ok) => (ok ? ['ok', 'Matches'] : ['bad', 'Does not match']);
+
 async function check(id) {
-  $('out').hidden = false;
   $('checks').innerHTML = '';
-  if (!isOurs(qtumd)) return item('Contract', false, 'This link names a contract that is not a Qtum\'d version, so nothing on it can be trusted.', qtumd);
+  $('list-checks').innerHTML = '';
+  list = null;
+  $('out').hidden = true;
+  $('headline').textContent = 'Check a result';
+  $('headline').classList.remove('bad');
+  $('summary').replaceChildren();
+  $('local').parentElement.hidden = false;
+  $('local').parentElement.firstChild.textContent = 'Recomputing ';
+  if (!isOurs(qtumd)) return verdict('Not a Qtum\'d contract.', [`This link names ${short(qtumd)}, which is not one of our versions, so nothing on it can be trusted.`], true);
+  // The log search, explorer link and list reads start beside the recompute, not after it.
+  const found = findRequest(id).catch(() => ({}));
+  const link = found.then(({ done }) => done && txLink(done));
+  const firstOf = found.then(({ asked }) => asked && asked.args.tag !== ZERO && size && publicClient.readContract({ address: qtumd, abi, functionName: 'firstWithTag', args: [asked.args.tag] })).catch(() => null);
   const r = await checkResult({ publicClient, qtumd, id: BigInt(id) });
-  if (!r.fulfilled) return item(`Request ${id}`, 'Not finished yet', 'The drand round or a provider value is not on chain yet. Try again in a minute.');
+  if (!r.fulfilled) return verdict('Not finished yet.', [`Request ${id} is still waiting for its drand round or a provider value. Try again in a minute.`]);
+  const [{ asked }, href] = await Promise.all([found, link]);
 
-  item('drand round', r.drandMatches, `Compares sha256 of drand's signature for round ${r.round}, fetched from drand just now, with the randomness the contract stored.`, r.randomness);
+  const counted = r.values.filter((v) => v !== ZERO).length;
+  const n = r.round.toLocaleString('en');
+  item(...yes(r.drandMatches), `drand round ${n}`, ['Fetched ', proof(r.round, 'just now'), `. Its hash ${r.drandMatches ? 'matches' : 'does not match'} the stored randomness.`], r.randomness, `${DRAND.url}/rounds/${r.round}`);
+  op('+');
   r.picks.forEach((p, i) =>
-    r.values[i] === `0x${'00'.repeat(32)}`
-      ? item('Provider', 'Left out', `${short(p.provider)} did not reveal value ${p.seq} at least 3 s before the round, so it counts as zero. A late value can never change a result.`)
-      : item('Provider', `Value ${p.seq} of its list`, `From ${short(p.provider)}, revealed in time. The contract only accepted it because its hash equals the provider's previous value.`, r.values[i]),
+    r.values[i] === ZERO
+      ? item('out', 'Left out', 'Quantum-safe value', 'Came too late, so it counts as zero.')
+      : item('pq', 'Counted', 'Quantum-safe value', `Value ${p.seq} of its hash chain. Hashes to the value before it.`, r.values[i]),
   );
-  item('Result', r.matches, 'Recomputes keccak256 of the round\'s randomness, the provider values and the request id, and compares it with the stored result.', r.result);
+  op('=');
+  // No link rather than a link to the wrong thing.
+  const stored = href ? Object.assign(document.createElement('a'), { href, target: '_blank', rel: 'noopener', textContent: 'stored result' }) : 'stored result';
+  item(r.matches ? 'sum' : 'bad', r.matches ? 'Matches' : 'Does not match', 'Result', [`Round, values and request ${id} ${r.matches ? 'give' : 'do not give'} the `, stored, '.'], r.result);
+  list = $('list-checks');
 
-  const tx = params.get('tx');
-  if (!names.length) return;
-  if (!tx) return item('Giveaway list', 'Not checked', 'The link has no request transaction, so the list cannot be tied to this request.');
-  const receipt = await publicClient.getTransactionReceipt({ hash: tx });
-  // Only Qtumd's own event counts: any contract can emit one that looks the same.
-  const [event] = parseEventLogs({ abi, logs: receipt.logs, eventName: 'Requested' }).filter((e) => e.address.toLowerCase() === qtumd.toLowerCase() && e.args.id === BigInt(id));
-  const tag = listTag(names);
-  const sameList = event?.args.tag === tag;
-  item('Giveaway list', sameList, `Compares the hash of these ${names.length} names with the one sent in the request, before the round existed. A match means the list was not changed after. Names are compared without case, spacing or invisible characters, and sorted by character code.`, names.join(', '));
-  if (!sameList) return;
-  const first = await publicClient.readContract({ address: qtumd, abi, functionName: 'firstWithTag', args: [tag] });
-  if (first === BigInt(id)) item('First roll of this list', true, 'No earlier request used this list, so this is not a re-roll.');
+  const roll = String((BigInt(r.result) % 100n) + 1n);
+  const lines = [['drand round ', proof(r.round, n), ` ${r.drandMatches ? 'matches' : 'does not match'}`], `${counted} of ${r.picks.length} provider values counted`];
+  if (!r.drandMatches || !r.matches) return verdict('Result does not match.', lines, true);
+
+  const tag = asked?.args.tag;
+  const giveaway = tag && tag !== ZERO;
+  if (!giveaway) return verdict(['Result: ', pill(roll)], [...lines, 'As a roll from 1 to 100 (result mod 100 + 1)']);
+  if (!size) return verdict(['Result: ', pill(roll)], [...lines, 'A giveaway draw: open it from its own link to see which name won']);
+
+  const k = Number(BigInt(r.result) % BigInt(size));
+  item('win', 'Winner', 'Giveaway pick', ['The winner is the ', pill(ordinal(k + 1)), ` of ${size} names, sorted A to Z: result mod ${size} is ${k}, counting from 0.`]);
+  const first = (await firstOf) ?? (await publicClient.readContract({ address: qtumd, abi, functionName: 'firstWithTag', args: [tag] }));
+  let firstLine = 'First roll of this list';
+  if (first === BigInt(id)) item('ok', 'First roll', 'First roll of this list', 'No earlier request used it, so this is not a re-roll.');
   else {
     // Anyone can roll a public list, so say who did, and when, rather than call it a re-roll.
     const [earlier, own] = await Promise.all([first, BigInt(id)].map((n) => publicClient.readContract({ address: qtumd, abi, functionName: 'getRequest', args: [n] })));
     const when = new Date((roundTime(earlier.round) - 7) * 1000).toUTCString();
     const same = earlier.requester === own.requester ? 'the same requester as this one' : `${short(earlier.requester)}, not this request's ${short(own.requester)}`;
-    item('First roll of this list', `Request ${first}`, `Rolled first, around ${when}, by ${same}. If it was the host, this roll may be one of several tries.`);
+    item('info', 'Not the first roll', 'Not the first roll', `Rolled around ${when}, by ${same}. If that was the host, this may be one of several tries.`);
+    firstLine = [Object.assign(document.createElement('a'), { href: `?id=${first}&n=${size}`, textContent: 'Not the first roll' }), ' of this list'];
   }
-  item('Winner', names[Number(BigInt(r.result) % BigInt(names.length))], `Result mod ${names.length}, counting from the first name above.`);
+  verdict(['Result: ', pill(ordinal(k + 1)), ` of ${size}`], [...lines, firstLine]);
+}
+
+const fail = (err) => verdict('Could not check.', [err.shortMessage ?? err.message], true);
+
+// The Check button spins until the check is done.
+function run(id) {
+  const button = $('form').querySelector('button');
+  button.classList.add('loading');
+  button.disabled = true;
+  check(id).catch(fail).finally(() => {
+    button.classList.remove('loading');
+    button.disabled = false;
+  });
 }
 
 $('form').onsubmit = (e) => {
   e.preventDefault();
   const id = $('id').value.trim();
   if (!/^\d+$/.test(id)) return;
-  history.replaceState(null, '', `?id=${id}${params.get('tx') ? `&tx=${params.get('tx')}` : ''}&q=${qtumd}${location.hash}`);
-  check(id).catch((err) => item('Error', err.shortMessage ?? err.message, ''));
+  $('local').classList.remove('buzz');
+  void $('local').offsetWidth;
+  $('local').classList.add('buzz');
+  // A typed number is a new request: the list size in the link belonged to the old one.
+  if (id !== params.get('id')) size = 0;
+  history.replaceState(null, '', `?id=${id}${size ? `&n=${size}` : ''}${qtumd === latest ? '' : `&q=${qtumd}`}`);
+  run(id);
 };
 
 if (params.get('id')) {
   $('id').value = params.get('id');
-  check(params.get('id')).catch((err) => item('Error', err.shortMessage ?? err.message, ''));
+  run(params.get('id'));
 }

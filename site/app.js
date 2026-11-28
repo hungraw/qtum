@@ -1,5 +1,5 @@
-import { sha256, parseEventLogs } from 'viem';
-import { BOT, publicClient, qtumd, abi, Status, roundTime, readInputs, computeResult, DRAND, short, listTag, cleanNames } from './chain.js';
+import { sha256, parseEventLogs, createWalletClient, custom } from 'viem';
+import { BOT, publicClient, qtumd, abi, Status, roundTime, roundAt, readInputs, computeResult, DRAND, short, listTag, cleanNames, testnet } from './chain.js';
 
 const $ = (id) => document.getElementById(id);
 const read = (functionName, args) => publicClient.readContract({ address: qtumd, abi, functionName, args });
@@ -7,170 +7,380 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 $('contract').textContent = qtumd;
 
-// Hero background: real formulas from ML-DSA, drand and hash lists, at a few blur depths.
-const MATHS = [
-  't = A·s₁ + s₂', 'q = 8380417', 'ζ = 1753', 'Rq = Zq[X]/(X²⁵⁶ + 1)', '‖z‖∞ < γ₁ − β', 'c ∈ B₆₀',
-  'e(σ, g₂) = e(H(m), pk)', 'H(vₖ₊₁) = vₖ', 'sha256(σ)', 'keccak256', 'r mod q', 'y² = x³ + 3', 'w₁ = HighBits(Az − ct₁·2ᵈ)',
+const sha = async (sig) => sha256(`0x${sig}`).slice(2);
+const getRound = async (n) => (await fetch(`${DRAND.url}/rounds/${n}`)).json();
+
+// Top bar turns solid a little past half the first screen.
+const hero = $('hero');
+const solid = () => $('nav').classList.toggle('solid', scrollY > innerHeight * 0.55);
+addEventListener('scroll', solid, { passive: true });
+solid();
+
+// Menu links centre their section in the space under the top bar; a section taller than that starts just under it.
+document.querySelectorAll('a[href^="#"]').forEach((a) => {
+  a.onclick = (e) => {
+    const el = document.querySelector(a.getAttribute('href'));
+    if (!el) return;
+    e.preventDefault();
+    const bar = $('nav').offsetHeight;
+    const box = el.getBoundingClientRect();
+    const room = innerHeight - bar;
+    // Centre the content, but never so far that the section above (like the rounds belt) comes into view.
+    const pad = parseFloat(getComputedStyle(el).paddingTop);
+    const h = box.height - pad;
+    const top = scrollY + box.top + pad - bar - Math.min(pad, Math.max(24, (room - h) / 2));
+    scrollTo({ top, behavior: calm ? 'auto' : 'smooth' });
+    history.replaceState(null, '', a.getAttribute('href'));
+  };
+});
+// Arriving from another page with a section in the link lands the same way.
+if (location.hash) addEventListener('load', () => document.querySelector(`.links a[href="${location.hash}"]`)?.click());
+
+// Hero background: real formulas from the contract, ML-DSA-87, drand's BLS check and the hash lists.
+const F = [
+  'result = keccak256(abi.encode(randomness, values, id))', 'randomness = sha256(σ)', 'e(σ, g₂) = e(H(round), pk)',
+  'keccak256(vₖ₊₁) = vₖ', 't = A·s₁ + s₂ mod q', 'q = 8380417', '‖z‖∞ < γ₁ − β', 'y² = x³ + 3', 'roll = result mod 100 + 1',
+  'winner = names[result mod n]', 'deadline = time(round) − 3 s', 'round = ⌊(now − genesis) / 3⌋ + 1', 'w₁ = HighBits(A·z − c·t₁·2ᵈ)',
+  'c̃ = H(μ ‖ w₁)', 'pqcVerify(pk, msg, sig) → 0x0A01', 'Rq = Zq[X] / (X²⁵⁶ + 1)',
 ];
-const maths = document.querySelector('.maths');
-for (let i = 0; i < 26; i++) {
-  const s = document.createElement('span');
-  const depth = i % 3;
-  s.textContent = MATHS[i % MATHS.length];
-  s.style.left = `${Math.random() * 90}%`;
-  s.style.top = `${Math.random() * 92}%`;
-  s.style.fontSize = `${[44, 26, 16][depth] + Math.random() * 10}px`;
-  s.style.filter = `blur(${[6, 2.5, 0.6][depth]}px)`;
-  s.style.opacity = [0.16, 0.2, 0.26][depth];
-  maths.append(s);
-}
+$('maths').innerHTML = Array.from({ length: 40 }, (_, r) => `<div>${Array.from({ length: 14 }, (_, i) => F[(r * 5 + i * 3) % F.length]).join('\u2003\u2003\u2003')}</div>`).join('');
 
-// Logo: the u scrambles, lands on a character of the newest round, then settles back.
-const GLYPHS = '∑∫λζ⊕≡∂√πΩ#%&@0123456789abcdef';
-async function flash(ch) {
-  if (calm || document.hidden) return;
-  const u = $('u');
-  for (let t = 0; t < 16; t++) {
-    u.textContent = GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
-    await sleep(50);
-  }
-  u.textContent = ch;
-  await sleep(1000);
-  u.textContent = 'u';
-}
+// Belt: the 12 rounds before page load, fetched in full, then looped forever as two copies of one track.
+(async () => {
+  const latest = await getRound('latest');
+  const rounds = Array.from({ length: 12 }, (_, i) => latest.round - 11 + i);
+  const sigs = await Promise.all(rounds.map(async (r) => (r === latest.round ? latest : await getRound(r)).signature));
+  const html = rounds.map((r, i) => `<div class="chip"><b>Round ${r.toLocaleString('en')}</b>${short(sha256(`0x${sigs[i]}`))}</div>`).join('');
+  $('track').innerHTML = html + html;
+  $('track').classList.add('ready');
+})().catch(() => {});
 
-// Live rounds, newest first. drand's "latest" can skip a round, so gaps are filled.
-let lastRound = 0;
-let polling = false;
-function addTile(round, signature) {
-  const randomness = sha256(`0x${signature}`);
-  const tile = document.createElement('div');
-  tile.className = 'round';
-  tile.innerHTML = `<p class="label">Round</p><div class="n"></div><code></code>`;
-  tile.querySelector('.n').textContent = round.toLocaleString('en');
-  tile.querySelector('code').textContent = short(randomness);
-  const row = $('rounds');
-  row.prepend(tile);
-  while (row.children.length > 12) row.lastChild.remove();
-  return randomness;
-}
-async function pollRounds() {
-  if (polling) return;
-  polling = true;
+// How it works shows the latest drand round that is already out, never one still to come.
+const showRound = (n) => ($('mix-round').textContent = `round ${n.toLocaleString('en')}`);
+showRound(roundAt(Date.now() / 1000) - 1);
+async function pollRound() {
   try {
-    const latest = await (await fetch(`${DRAND.url}/rounds/latest`)).json();
-    if (latest.round <= lastRound) return;
-    for (let n = Math.max(lastRound + 1, latest.round - 3); lastRound && n < latest.round; n++) {
-      addTile(n, (await (await fetch(`${DRAND.url}/rounds/${n}`)).json()).signature);
+    showRound((await getRound('latest')).round);
+  } catch {}
+}
+pollRound();
+setInterval(pollRound, 3000);
+
+// Letters and digits that fit the u's slot in the display face, measured once the font is in, so none spill into the m.
+let pool = [...'abcdeghknopqrsvxyz023456789'];
+document.fonts.ready.then(() => {
+  const c = document.createElement('canvas').getContext('2d');
+  c.font = '800 100px "Bricolage Grotesque"';
+  const fits = [...'abcdeghknopqrsvxyz0123456789'].filter((ch) => {
+    const w = c.measureText(ch).width;
+    return w <= 62 && w >= 40;
+  });
+  if (fits.length > 10) pool = fits.filter((ch) => ch !== 'u');
+});
+const pickChar = (not) => {
+  let ch;
+  do ch = pool[Math.floor(Math.random() * pool.length)];
+  while (ch === not);
+  return ch;
+};
+
+// Logo: the u rolls three times, black while rolling and orange once it lands, never landing on the same character twice.
+const u = $('u');
+async function scramble(end) {
+  u.classList.remove('landed');
+  for (let i = 0; i < 12; i++) {
+    u.textContent = pickChar(u.textContent);
+    await sleep(40 + i * 6);
+  }
+  u.textContent = end;
+}
+async function logo() {
+  let last = 'u';
+  for (;;) {
+    await sleep(1800);
+    if (document.hidden) continue;
+    for (let k = 0; k < 3; k++) {
+      last = pickChar(last);
+      await scramble(last);
+      u.classList.add('landed');
+      await sleep(1800);
     }
-    lastRound = latest.round;
-    flash(addTile(latest.round, latest.signature)[2]);
-  } catch {
-  } finally {
-    polling = false;
+    await scramble('u');
   }
 }
-pollRounds();
-setInterval(pollRounds, 1000);
+if (!calm) logo();
+
+// How it works: the result token rolls now and then, so the sum reads as live.
+async function mixNum() {
+  const el = $('mix-num');
+  for (;;) {
+    await sleep(3000);
+    if (document.hidden) continue;
+    for (let i = 0; i < 10; i++) {
+      el.textContent = String(1 + Math.floor(Math.random() * 100));
+      await sleep(45 + i * 8);
+    }
+  }
+}
+if (!calm) mixNum();
+
+const buzz = (el) => {
+  el.classList.remove('buzz');
+  void el.offsetWidth;
+  el.classList.add('buzz');
+};
 
 // One request through the bot, with the steps shown as it goes. The number is worked out here from public data as
 // soon as the round is out (`shown`), then checked against what the contract writes.
-const STEPS = ['Requested', 'Round out', 'Number worked out', 'On chain'];
+const STEPS = ['Requested', 'Round out', 'On chain'];
 
-async function run(tag, strip, status, shown) {
+// With QoreX connected the visitor sends the request and pays the fee; otherwise our bot sends it for free.
+// QoreX opens the post-quantum window QoreChain needs for each EVM transaction itself.
+let wallet = null;
+let freeAt = 0;
+async function send(tag) {
+  if (wallet) {
+    const fee = await read('quote', [0]);
+    return wallet.writeContract({ address: qtumd, abi, functionName: 'request', args: [0, tag ?? `0x${'00'.repeat(32)}`], value: fee });
+  }
+  // A plain-text body makes this a simple request, so the browser sends no preflight first.
+  const wait = Math.ceil((freeAt - Date.now()) / 1000);
+  if (wait > 0) throw new Error(`one free roll every 15 s; try again in ${wait} s, or connect QoreX`);
+  const res = await fetch(`${BOT}/roll`, { method: 'POST', body: JSON.stringify({ tag }) });
+  if (res.ok) freeAt = Date.now() + 15_000;
+  const body = await res.json().catch(() => ({ error: 'the bot did not answer' }));
+  if (!res.ok) throw new Error(body.error);
+  return body.hash;
+}
+
+let qorex = null;
+addEventListener('eip6963:announceProvider', (e) => {
+  if (e.detail?.info?.rdns === 'network.qore.qorex' && !qorex) watch((qorex = e.detail.provider));
+});
+dispatchEvent(new Event('eip6963:requestProvider'));
+
+// No QoreX: the button opens its store page. With QoreX it asks for an account and for testnet, and every answer
+// shows on the button itself. Once in, rolls come from the wallet and the line offers a log out instead.
+const STORE = 'https://chromewebstore.google.com/detail/qorex/cflpnggbnnifibblifgbeobogdpfjpcg';
+const TESTNET = `0x${testnet.id.toString(16)}`;
+let asked = null;
+function signIn(account) {
+  asked = null;
+  wallet = createWalletClient({ account, chain: testnet, transport: custom(qorex) });
+  $('account').textContent = short(account);
+  $('guest').hidden = true;
+  $('signed').hidden = false;
+}
+function signOut() {
+  wallet = null;
+  $('connect').textContent = 'Connect QoreX';
+  $('guest').hidden = false;
+  $('signed').hidden = true;
+}
+async function toTestnet() {
+  try {
+    await qorex.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: TESTNET }] });
+  } catch (e) {
+    if (e.code !== 4902) throw e;
+    await qorex.request({ method: 'wallet_addEthereumChain', params: [{ chainId: TESTNET, chainName: testnet.name, nativeCurrency: testnet.nativeCurrency, rpcUrls: testnet.rpcUrls.default.http }] });
+  }
+}
+$('connect').onclick = async () => {
+  const button = $('connect');
+  if (!qorex) return open(STORE, '_blank', 'noopener');
+  try {
+    const [account] = await qorex.request({ method: 'eth_requestAccounts' });
+    if (Number(await qorex.request({ method: 'eth_chainId' })) !== testnet.id) {
+      asked = account;
+      // If QoreX cannot switch for us, switching by hand in QoreX finishes the connect (see chainChanged below).
+      await toTestnet().catch(() => {});
+      if (Number(await qorex.request({ method: 'eth_chainId' })) !== testnet.id) return (button.textContent = 'Switch QoreX to testnet first');
+    }
+    signIn(account);
+  } catch (e) {
+    button.textContent = e.code === 4001 ? 'Connect QoreX' : 'Try QoreX again';
+  }
+};
+$('logout').onclick = () => {
+  signOut();
+  qorex?.request({ method: 'wallet_revokePermissions', params: [{ eth_accounts: {} }] }).catch(() => {});
+};
+// Changes made inside QoreX: another network signs out, another account switches to it. QoreX may not announce a
+// network change, so coming back to the tab checks again.
+addEventListener('focus', async () => {
+  if (asked && Number(await qorex.request({ method: 'eth_chainId' }).catch(() => 0)) === testnet.id) signIn(asked);
+});
+function watch(provider) {
+  provider.on?.('chainChanged', (id) => {
+    if (Number(id) !== testnet.id) return wallet && signOut();
+    if (asked) signIn(asked);
+  });
+  provider.on?.('accountsChanged', ([account]) => wallet && (account ? signIn(account) : signOut()));
+}
+
+async function run(tag, strip, status, shown, started, names = '') {
   strip.hidden = false;
   strip.innerHTML = STEPS.map((s) => `<li>${s}</li>`).join('');
   const show = (n) => [...strip.children].forEach((li, i) => (li.className = i < n ? 'done' : i === n ? 'now' : ''));
-  status.className = 'status small';
+  status.className = 'status';
   status.textContent = 'Sending the request…';
   show(0);
 
-  // A plain-text body makes this a simple request, so the browser sends no preflight first.
-  const res = await fetch(`${BOT}/roll`, { method: 'POST', body: JSON.stringify({ tag }) });
-  const body = await res.json().catch(() => ({ error: 'the bot did not answer' }));
-  if (!res.ok) throw new Error(body.error);
-  const receipt = await publicClient.waitForTransactionReceipt({ hash: body.hash, pollingInterval: 200 });
+  const hash = await send(tag).catch((e) => {
+    strip.hidden = true;
+    throw e;
+  });
+  started();
+  const receipt = await publicClient.waitForTransactionReceipt({ hash, pollingInterval: 200 });
   const [event] = parseEventLogs({ abi, logs: receipt.logs, eventName: 'Requested' });
   if (!event) throw new Error('the request failed');
   const { id, round } = event.args;
-  const link = `check.html?id=${id}&tx=${body.hash}&q=${qtumd}`;
+  const link = `check.html?id=${id}${names}`;
+  const done = `Request ${id} done. <a class="stroke" href="${link}">Check it yourself</a>`;
 
-  // The chain part is read while waiting, so only drand is left once the round is out.
+  // The countdown runs on its own timer: a chain read can take a second, and must not freeze or skip it.
   let inputs = null;
   let own = null;
-  for (const started = Date.now(); Date.now() - started < 180_000; await sleep(own ? 200 : 150)) {
-    // A failed read is tried again on the next pass; one slow node should not fail a roll that is fine.
-    try {
-      const wait = Math.ceil(roundTime(round) - Date.now() / 1000);
-      if (wait > 0) {
-        show(1);
-        status.textContent = `Waiting for drand round ${round.toLocaleString('en')}, out in ${wait} s.`;
-        inputs ??= await readInputs({ publicClient, qtumd, id });
-        continue;
-      }
-      if (!own) {
-        own = await computeResult({ publicClient, qtumd, id, inputs: inputs ?? undefined });
-        if (own) {
-          shown(own.result);
-          show(3);
-          status.textContent = 'Worked out from drand and the providers. Waiting for the contract to write it.';
+  const n = round.toLocaleString('en');
+  const tick = () => {
+    if (own) return clearInterval(timer);
+    const wait = Math.ceil(roundTime(round) - Date.now() / 1000);
+    show(wait > 0 ? 1 : 2);
+    status.innerHTML = wait > 0 ? `Waiting for drand round ${n} in <b class="soon">${wait} s</b>` : `Almost there…`;
+  };
+  const timer = setInterval(tick, 100);
+  tick();
+  try {
+    for (const started = Date.now(); Date.now() - started < 180_000; await sleep(own ? 200 : 150)) {
+      // A failed read is tried again on the next pass; one slow node should not fail a roll that is fine.
+      try {
+        // The chain part is read while waiting, so only drand is left once the round is out.
+        if (roundTime(round) > Date.now() / 1000) {
+          inputs ??= await readInputs({ publicClient, qtumd, id });
+          continue;
         }
-        continue;
+        if (!own) {
+          own = await computeResult({ publicClient, qtumd, id, inputs: inputs ?? undefined });
+          if (own) {
+            shown(own.result);
+            show(2);
+            status.innerHTML = done;
+          }
+          continue;
+        }
+        const [state, result] = await read('resultOf', [id]);
+        if (state === Status.Fulfilled) {
+          show(2);
+          if (result !== own.result) shown(result);
+          status.innerHTML = result === own.result ? done : `Request ${id}: the contract wrote a different number. <a class="stroke" href="${link}">See why</a>`;
+          return { id, hash, result, link };
+        }
+      } catch (e) {
+        console.log('retrying after', e.shortMessage ?? e.message);
       }
-      const [state, result] = await read('resultOf', [id]);
-      if (state === Status.Fulfilled) {
-        show(4);
-        if (result !== own.result) shown(result);
-        status.innerHTML = result === own.result ? `Request ${id}, confirmed on chain. <a href="${link}">Check it yourself</a>` : `Request ${id}: the contract wrote a different number. <a href="${link}">See why</a>`;
-        return { id, hash: body.hash, result, link };
-      }
-    } catch (e) {
-      console.log('retrying after', e.shortMessage ?? e.message);
     }
+  } finally {
+    clearInterval(timer);
   }
-  status.innerHTML = `Still waiting. The bot tries again every round. <a href="${link}">Follow request ${id}</a>`;
+  status.innerHTML = `Still waiting. The bot tries again every round. <a class="stroke" href="${link}">Follow request ${id}</a>`;
   return null;
 }
 
+// A busy button keeps its size and shows a spinner in place of its label.
+function loading(button, on) {
+  button.disabled = on;
+  button.classList.toggle('loading', on);
+}
+
 function fail(status, e) {
-  status.className = 'status small bad';
+  status.className = 'status bad';
   status.textContent = `Failed: ${e.message}`;
 }
 
 $('roll').onclick = async () => {
   const button = $('roll');
-  button.disabled = true;
-  $('number').textContent = '…';
+  loading(button, true);
+  const before = $('number').innerHTML;
   try {
-    const out = await run(undefined, $('strip'), $('roll-status'), (result) => ($('number').textContent = String((BigInt(result) % 100n) + 1n)));
-    if (!out && $('number').textContent === '…') $('number').textContent = '–';
+    const out = await run(
+      undefined, $('strip'), $('roll-status'),
+      (result) => {
+        $('number').textContent = String((BigInt(result) % 100n) + 1n);
+        buzz($('number'));
+        // The number is final once recomputed; the contract's copy lands a moment later.
+        loading(button, false);
+      },
+      () => ($('number').innerHTML = '<span class="dots"><i>·</i><i>·</i><i>·</i></span>'),
+    );
+    if (!out && $('number').textContent === '···') $('number').textContent = '?';
   } catch (e) {
-    $('number').textContent = '–';
+    $('number').innerHTML = $('number').textContent === '···' ? '?' : before;
     fail($('roll-status'), e);
   }
-  button.disabled = false;
+  loading(button, false);
 };
 
-const names = $('names');
-names.oninput = () => {
-  const n = cleanNames(names.value).length;
-  $('pick-count').textContent = `${n} name${n === 1 ? '' : 's'}`;
+// Pick a winner: eight example names, tap one to leave it out. While the request runs an orange marker
+// circles the names; once the result is in it slows down and stops on the winner, which links to its check page.
+const NAMES = ['Anna', 'Ben', 'Chi', 'Dara', 'Emeka', 'Farah', 'Gus', 'Hana'];
+const box = $('names');
+box.innerHTML = NAMES.map((n) => `<button class="name" aria-pressed="true">${n}</button>`).join('');
+let picking = false;
+let winLink = null;
+box.onclick = (e) => {
+  const b = e.target.closest('.name');
+  if (!b || picking) return;
+  if (b.classList.contains('won') && winLink) return (location.href = winLink);
+  b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true');
+  clearWin();
 };
+const chips = () => [...box.querySelectorAll('[aria-pressed="true"]')];
+function clearWin() {
+  winLink = null;
+  box.querySelectorAll('.name').forEach((b) => b.classList.remove('at', 'won'));
+}
 
 $('pick').onclick = async () => {
-  const list = cleanNames(names.value);
-  if (list.length < 2) return fail($('pick-status'), new Error('add at least two names'));
+  const live = chips();
+  const list = cleanNames(live.map((b) => b.textContent).join('\n'));
+  if (list.length < 2) return fail($('pick-status'), new Error('keep at least two names'));
   const button = $('pick');
-  button.disabled = true;
-  $('pick-result').hidden = true;
+  loading(button, true);
+  picking = true;
+  clearWin();
+  let pos = 0;
+  let target = null;
+  let spin = null;
+  const spinner = async () => {
+    for (let delay = 90; ; ) {
+      live.forEach((b, i) => b.classList.toggle('at', i === pos % live.length));
+      if (target !== null && delay > 260 && pos % live.length === target) return;
+      await sleep(delay);
+      pos++;
+      if (target !== null) delay *= 1.12;
+    }
+  };
   try {
-    const out = await run(listTag(list), $('pick-strip'), $('pick-status'), (result) => {
-      $('winner').textContent = list[Number(BigInt(result) % BigInt(list.length))];
-      $('pick-result').hidden = false;
-    });
-    if (out) $('pick-link').href = `${out.link}#${encodeURIComponent(list.join('\n'))}`;
+    const nameOf = (result) => list[Number(BigInt(result) % BigInt(list.length))];
+    const out = await run(
+      listTag(list), $('pick-strip'), $('pick-status'),
+      (result) => (target = live.findIndex((b) => cleanNames(b.textContent)[0] === nameOf(result))),
+      () => (spin = spinner()),
+      `&n=${list.length}`,
+    );
+    if (target === null) target = 0;
+    await spin;
+    if (out) {
+      winLink = out.link;
+      live[target].classList.add('won');
+      buzz(live[target]);
+    }
   } catch (e) {
+    target = target ?? 0;
+    if (spin) await spin;
+    clearWin();
     fail($('pick-status'), e);
   }
-  button.disabled = false;
+  picking = false;
+  loading(button, false);
 };

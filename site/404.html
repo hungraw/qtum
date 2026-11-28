@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Not found - Qtum'd</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="lost">
+    <h1 aria-label="404">4<span class="logo-u" id="u">0</span>4</h1>
+    <p>This page was never drawn.</p>
+    <p><a href="./">Back to Qtum'd</a></p>
+  </main>
+  <script>
+    // The middle digit rolls like the logo's u, then settles back on 0.
+    const u = document.getElementById('u');
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    async function roll() {
+      for (let i = 0; i < 14; i++) {
+        u.textContent = '0123456789abcdef'[Math.floor(Math.random() * 16)];
+        await sleep(40 + i * 7);
+      }
+      u.textContent = '0';
+    }
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) (async () => { for (;;) { await sleep(2600); await roll(); } })();
+  </script>
+</body>
+</html>
