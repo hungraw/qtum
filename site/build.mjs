@@ -1,4 +1,4 @@
-// Bundles the site into ../dist for Cloudflare Pages: node site/build.mjs
+// Bundles the site into ../dist, then: wrangler pages deploy dist --project-name qtumd (serves qtumd.pages.dev)
 import { build, transform } from '../js/node_modules/esbuild/lib/main.js';
 import { readFileSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';

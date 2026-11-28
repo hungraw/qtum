@@ -1,6 +1,6 @@
-// Two full runs on testnet with the test account's provider 1 on a short list of its own:
+// Two full runs on testnet with a spare provider (index 3, not a default) on a short list of its own:
 // one reveal in time (it counts), one reveal after the deadline (left out). Also checks refusals with eth_call.
-// Writes deployments/testnet-run.json. Run before the bot's list is anchored for provider 1.
+// Writes deployments/testnet-run.json. Never point it at a default provider: it replaces that provider's anchor.
 import { readFileSync, writeFileSync, unlinkSync, existsSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { ethers } from 'ethers';
@@ -16,7 +16,7 @@ const deadline = (round) => GENESIS + (Number(round) - 1) * 3 - 3;
 const sleep = (ms) => new Promise((s) => setTimeout(s, ms));
 
 const { mnemonic } = await loadAccount();
-const providerAccount = await deriveUnifiedAccount(mnemonic, 1);
+const providerAccount = await deriveUnifiedAccount(mnemonic, 3);
 // Saved before anything is sent, so a crash never leaves a request the provider cannot reveal for.
 const CHAIN_FILE = new URL('../../../e2e-chain.json', import.meta.url);
 const req = new ethers.FetchRequest(RPC);
@@ -56,16 +56,20 @@ async function finish(name, id, round) {
   const sig = '0x' + stamp.signature;
   await refused(`${name}: stamp for the wrong round`, q.deliverRound.staticCall(round + 1n, sig));
   await sent(`${name}: deliverRound`, q.deliverRound(round, sig, { gasLimit: 260_000 }));
-  const fulfilled = await sent(`${name}: fulfil`, q.fulfil(id, { gasLimit: 200_000 }));
-  const counted = q.interface.parseLog(fulfilled.logs.find((l) => l.address.toLowerCase() === dep.qtumd.address.toLowerCase())).args.counted;
+  // The live bot fulfils pending requests too and may get there first.
+  try { await sent(`${name}: fulfil`, q.fulfil(id, { gasLimit: 200_000 })); } catch (e) { if ((await q.getRequest(id)).status !== 2n) throw e; console.log(name, 'fulfilled by the bot'); }
+  const counted = (await q.valuesOf(id))[1];
   return { sig, counted };
 }
+
+// Value numbers carry on across anchors, so the new list starts after the last one.
+const base = (await q.providers(me)).revealed;
 
 // 1. In time: the reveal is sent right behind the request, so it lands in the same block or the next.
 let n = await provider.getTransactionCount(wallet.address, 'pending');
 const [reqTx, revTx] = await Promise.all([
   q.requestWith([me], 0, ethers.ZeroHash, { value: BigInt(dep.fee), nonce: n, gasLimit: 200_000 }),
-  q.reveal(me, hex(chain[1]), { nonce: n + 1, gasLimit: 100_000 }),
+  q.reveal(me, base + 1n, [hex(chain[1])], { nonce: n + 1, gasLimit: 150_000 }),
 ]);
 const r1 = record('in time: request', await reqTx.wait());
 const v1 = record('in time: reveal', await revTx.wait());
@@ -85,7 +89,7 @@ const r2 = await sent('late: request', q.requestWith([me], 0, ethers.ZeroHash, {
 const b = idOf(r2);
 await refused('anchor change while a request waits', q.setAnchor.staticCall(me, hex(chain[0]), await sign(hex(chain[0]), nonce + 1n)));
 while ((await provider.getBlock('latest')).timestamp <= deadline(b.round)) await sleep(500);
-const v2 = await sent('late: reveal', q.reveal(me, hex(chain[2]), { gasLimit: 100_000 }));
+const v2 = await sent('late: reveal', q.reveal(me, base + 2n, [hex(chain[2])], { gasLimit: 150_000 }));
 const two = await finish('late', b.id, b.round);
 log.runs.late = {
   id: b.id.toString(), round: b.round.toString(), requestStamp: await stampOf(r2.blockNumber), revealStamp: await stampOf(v2.blockNumber), deadline: deadline(b.round),

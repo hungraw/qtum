@@ -1,7 +1,0 @@
-// Static site on Workers assets: node site/build.mjs, then wrangler deploy -c site/wrangler.jsonc
-{
-  "name": "qtumd",
-  "account_id": "0ced8e5cafce7bb8aba5364972f62e52",
-  "compatibility_date": "2026-11-10",
-  "assets": { "directory": "../dist", "not_found_handling": "404-page", "html_handling": "drop-trailing-slash" }
-}

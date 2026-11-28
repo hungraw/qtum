@@ -4,13 +4,15 @@ Fair random numbers on QoreChain that nobody controls, and that stay fair after 
 
 An app asks for a random number. The result mixes a drand round, which nobody can know in advance today, with secret values from providers, fixed in advance by hash lists and guarded by ML-DSA-87 signatures, so they stay secret after Q-Day. A late or missing provider is left out and the result still comes. Testnet only.
 
+**Live demo: [qtumd.pages.dev](https://qtumd.pages.dev)**. Roll a number or pick a giveaway winner with no wallet, then open the check page: it recomputes the result in your browser from the chain and drand, without trusting our server.
+
 ## Results
 
 Measured on QoreChain testnet. Each row can be rerun with the script named.
 
 | What was tested | Result | Rerun |
 |---|---|---|
-| A provider value revealed in time counts; one revealed after its deadline is left out, and the result still comes | Counted 1 of 1, then 0 of 1; both results match an off-chain recomputation | `contracts/script/e2e.mjs`, output in [testnet-run.json](contracts/deployments/testnet-run.json) (previous contract) |
+| A provider value revealed in time counts; one revealed after its deadline is left out, and the result still comes | Counted 1 of 1, then 0 of 1; both results match an off-chain recomputation | `contracts/script/e2e.mjs`, output in [testnet-run.json](contracts/deployments/testnet-run.json) |
 | Changing a provider's list with a tampered or replayed ML-DSA-87 signature | Refused (`BadSignature`), 2 of 2 | same |
 | Delivering a drand signature for the wrong round | Refused (`BadSignature`), 2 of 2 | same |
 | Changing a provider's list while a request waits on it | Refused (`HasPendingRequests`) | same |
@@ -52,7 +54,7 @@ drand rounds in the tests are real ones, and ML-DSA-87 vectors come from a separ
 - `contracts/`: Solidity contracts and Foundry tests
 - `worker/`: Cloudflare Worker that delivers drand rounds and provider reveals
 - `js/`: JavaScript library for apps
-- `site/`: website and demo
+- `site/`: website and demo; `node site/build.mjs` bundles it for Cloudflare Pages
 
 ## Credits
 - [randa-mu/bls-solidity](https://github.com/randa-mu/bls-solidity) (MIT), copied unchanged into `contracts/src/vendor/randa-mu/`, for checking drand signatures.
