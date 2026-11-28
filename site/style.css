@@ -133,6 +133,9 @@ h3 { font-size: 30px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.
 .faq summary::-webkit-details-marker { display: none; }
 .faq summary::after { content: "+"; position: absolute; right: 4px; top: 16px; font-size: 26px; color: var(--or); transition: transform 0.2s ease; }
 .faq details[open] summary::after { transform: rotate(45deg); }
+summary span { border-radius: 99px; padding: 0.06em 0.4em 0.1em; margin-left: -0.4em; transition: background-color 0.2s ease, color 0.2s ease; }
+details[open] > summary span { background: var(--or-soft); color: var(--or-deep); }
+.check summary span { margin-left: 0; }
 .faq details p { color: var(--mute); padding: 0 0 12px; max-width: 65ch; }
 .faq details p:last-child { padding-bottom: 24px; }
 .reading { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 48px 0 20px; font-size: 19px; font-weight: 600; }

@@ -101,28 +101,28 @@
       <h3 class="faq-title">Frequent questions</h3>
       <div class="faq">
         <details>
-          <summary>Why does QoreChain need this?</summary>
+          <summary><span>Why does QoreChain need this?</span></summary>
           <p>A contract cannot make randomness by itself: every node must reach the same answer, so anything it works out, anyone can work out too.</p>
           <p>The usual shortcut is empty on QoreChain testnet: <code>blockhash</code> returns 0, so a contract that uses it reads the same number every time.</p>
           <p>For example, <a href="https://build.qorechain.io/p/quantum-flip">Quantum Flip</a> says in its own docs that every flip on testnet is fully predictable for this reason, and that a real version would need commit-reveal or a VRF.</p>
         </details>
         <details>
-          <summary>Why not just use drand?</summary>
+          <summary><span>Why not just use drand?</span></summary>
           <p>drand is fair today, but its signatures are not post-quantum: once a quantum computer can forge them, rounds could be known early.</p>
           <p>Qtum'd provider values are fixed in advance and guarded by ML-DSA-87, a post-quantum signature, so someone who can forge drand still <a href="https://github.com/hungraw/qtum/blob/main/docs/protocol.md#after-q-day" target="_blank" rel="noopener">cannot predict a result</a>.</p>
         </details>
         <details>
-          <summary>What if a provider cheats or goes quiet?</summary>
+          <summary><span>What if a provider cheats or goes quiet?</span></summary>
           <p>It cannot pick its value: each one is fixed in advance by a hash chain. All it can do is reveal or stay quiet, so at most it chooses between two results, never a number.</p>
           <p>It must decide 3 s before the drand round, so today it cannot even tell which result each choice gives. A missing value is left out and the result still comes on time.</p>
         </details>
         <details>
-          <summary>Can I run my own provider?</summary>
+          <summary><span>Can I run my own provider?</span></summary>
           <p>Yes. Anyone can register one: the contract only checks that the provider's list is signed with its own ML-DSA-87 key. The <a href="https://github.com/hungraw/qtum/blob/main/worker/README.md#providers" target="_blank" rel="noopener">provider guide</a> covers making a list, registering it and running a bot that reveals its values.</p>
           <p>Apps can pass their own providers with <code>requestWith</code> instead of the default list. One honest provider is enough to keep a result unpredictable, even after Q&#8209;Day.</p>
         </details>
         <details>
-          <summary>How do I use it in my contract?</summary>
+          <summary><span>How do I use it in my contract?</span></summary>
           <p>Call <code>request</code> on the Qtumd contract with the fee from <code>quote</code>, and Qtum'd calls your contract's <code>onRandom</code> with the result. The JavaScript library in the repo does the same from an app, and can recheck any result.</p>
         </details>
       </div>
