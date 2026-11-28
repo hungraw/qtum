@@ -127,11 +127,17 @@ export async function computeResult({ publicClient, qtumd = TESTNET_QTUMD, id, i
 
 /** Recomputes a fulfilled request's result from public data and compares it, and the drand randomness, with what the contract stored. */
 export async function checkResult({ publicClient, qtumd = TESTNET_QTUMD, id }) {
-  const [status, stored] = await publicClient.readContract({ address: qtumd, abi, functionName: 'resultOf', args: [id] });
-  if (status !== Status.Fulfilled) return { fulfilled: false };
-  const own = await computeResult({ publicClient, qtumd, id });
+  // Independent reads run side by side: each is a round trip to the node.
+  const [[status, stored], inputs] = await Promise.all([
+    publicClient.readContract({ address: qtumd, abi, functionName: 'resultOf', args: [id] }),
+    readInputs({ publicClient, qtumd, id }),
+  ]);
+  if (status !== Status.Fulfilled || !inputs) return { fulfilled: false };
+  const [own, storedRandomness] = await Promise.all([
+    computeResult({ publicClient, qtumd, id, inputs }),
+    publicClient.readContract({ address: qtumd, abi, functionName: 'drandRandomness', args: [inputs.round] }),
+  ]);
   if (!own) throw new Error('drand did not answer; try again');
-  const storedRandomness = await publicClient.readContract({ address: qtumd, abi, functionName: 'drandRandomness', args: [own.round] });
   const drandMatches = storedRandomness === own.randomness;
   return { fulfilled: true, ...own, drandMatches, matches: drandMatches && own.result === stored, result: stored };
 }
