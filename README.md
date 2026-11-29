@@ -2,7 +2,7 @@
 
 ![Qtum'd: randomness nobody can rig](docs/media/cover.png)
 
-Verifiable randomness for QoreChain, built to stay secure after Q-Day.
+Verifiable randomness on QoreChain, built for Q-Day.
 
 **[Try it](https://qtumd.pages.dev)** · **[Watch the video](docs/media/qtumd.mp4)** (77 s) · Testnet only
 
