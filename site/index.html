@@ -67,6 +67,11 @@
       <h2 id="try-title">Try it out</h2>
       <p class="lead"><span id="guest">No wallet needed. <button class="connect" id="connect">Connect QoreX</button> if you want more rolls.</span><span id="wrongnet" hidden>Switch QoreX to testnet in the wallet, then come back here. Free rolls work until then.</span><span id="signed" hidden>Rolling from your QoreX wallet <b id="account"></b>. <button class="connect" id="logout">Log out</button></span></p>
 
+      <div class="turn">
+        <p class="hint" id="hint" aria-hidden="true">see more<svg viewBox="0 0 20 40"><path d="M9 2c1.5 5-1 9 .5 14s-1.5 9 .5 19M3.5 28l6.5 8 5.5-8.5"/></svg></p>
+        <button class="arrow" id="prev" aria-label="Previous demo"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button class="arrow" id="next" aria-label="Next demo"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
       <div class="carousel">
         <div class="demos" id="demos">
           <div class="demo">
@@ -121,11 +126,6 @@
               <button id="mint">Mint</button>
             </div>
           </div>
-        </div>
-        <div class="turn">
-          <button class="arrow" id="prev" aria-label="Previous demo"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-          <button class="arrow" id="next" aria-label="Next demo"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
-          <p class="hint" id="hint" aria-hidden="true"><svg viewBox="0 0 64 40"><path d="M60 30C46 36 26 34 16 22c-3-4-5-7-6-11M10 11l-2 9M10 11l8 5"/></svg>see more</p>
         </div>
       </div>
     </section>
