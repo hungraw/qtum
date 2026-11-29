@@ -140,9 +140,9 @@ h3 { font-size: 30px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.
 .dots-nav i { width: 9px; height: 9px; border-radius: 9px; background: var(--line); transition: background 0.25s ease, width 0.25s ease; }
 .dots-nav i.on { background: var(--or); width: 22px; }
 
-.nft { width: 150px; height: 150px; border-radius: 22px; display: grid; align-content: space-between; padding: 14px 16px; background: var(--bg); border: 1.5px solid var(--line); text-align: left; transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease; }
+.nft { width: 168px; height: 150px; border-radius: 22px; display: grid; align-content: space-between; padding: 14px 16px; background: var(--bg); border: 1.5px solid var(--line); text-align: left; transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease; }
 .nft span { font: 500 13px var(--mono); color: var(--mute); }
-.nft b { font-size: 30px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+.nft b { font-size: 25px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
 .nft.t2 { background: var(--or-soft); border-color: var(--or-soft); color: var(--or-deep); }
 .nft.t3 { background: var(--or-btn); border-color: var(--or-btn); color: #fff; }
 .nft.t3 span { color: #ffe2d3; }
@@ -192,7 +192,14 @@ details[open] > summary span { background: var(--or-soft); }
 .summary:empty { display: none; }
 .summary li { display: flex; align-items: center; justify-content: center; gap: 10px; }
 .summary li::before { content: ""; flex: none; width: 13px; height: 13px; background: var(--or); -webkit-mask: var(--star) center / contain no-repeat; mask: var(--star) center / contain no-repeat; }
-.summary li.warn::before { content: "!"; width: 13px; height: auto; background: none; -webkit-mask: none; mask: none; color: var(--bad); font-weight: 800; text-align: center; }
+/* Only the two checks (drand, provider values) get the star. Other lines get a mark for what they are: how the
+   number was read (#), who made the request (@), a good sign (tick), a warning (!), a note (i). */
+.summary li[class]::before { width: 13px; height: auto; background: none; -webkit-mask: none; mask: none; font: 700 17px/1 var(--mono); text-align: center; color: var(--mute); }
+.summary li.m-num::before { content: "#"; }
+.summary li.m-app::before { content: "@"; }
+.summary li.m-info::before { content: "i"; }
+.summary li.m-ok::before { content: "\2713"; color: var(--ok); }
+.summary li.m-warn::before { content: "!"; color: var(--bad); font-weight: 800; }
 .summary { --star: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='4' stroke-linecap='round'%3E%3Cpath d='M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9'/%3E%3C/svg%3E"); }
 .local { margin-top: 20px; font-size: 20px; color: var(--mute); }
 .lookup { display: flex; gap: 12px; justify-content: center; margin-top: 28px; }

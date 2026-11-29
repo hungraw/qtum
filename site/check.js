@@ -19,7 +19,9 @@ function verdict(text, lines, bad = false) {
   $('summary').replaceChildren(...lines.map((l) => {
     const li = document.createElement('li');
     const span = document.createElement('span');
-    if (l.warn) { li.className = 'warn'; l = l.warn; }
+    // A line is plain (one of the two checks), or { mark: content } with mark num, app, info, ok or warn.
+    const mark = l && !Array.isArray(l) && !(l instanceof Node) && typeof l === 'object' && Object.keys(l)[0];
+    if (mark) { li.className = `m-${mark}`; l = l[mark]; }
     span.append(...[l].flat());
     li.append(span);
     return li;
@@ -106,13 +108,13 @@ async function check(id) {
   $('summary').replaceChildren();
   $('local').parentElement.hidden = false;
   $('local').parentElement.firstChild.textContent = 'Recomputing ';
-  if (!isOurs(qtumd)) return verdict('Not a Qtum\'d contract.', [`This link names ${short(qtumd)}, which is not one of our versions, so nothing on it can be trusted.`], true);
+  if (!isOurs(qtumd)) return verdict('Not a Qtum\'d contract.', [{ warn: `This link names ${short(qtumd)}, which is not one of our versions, so nothing on it can be trusted.` }], true);
   // The log search, explorer link and list reads start beside the recompute, not after it.
   const found = findRequest(id).catch(() => ({}));
   const link = found.then(({ done }) => done && txLink(done));
   const firstOf = found.then(({ asked }) => asked && asked.args.tag !== ZERO && size && publicClient.readContract({ address: qtumd, abi, functionName: 'firstWithTag', args: [asked.args.tag] })).catch(() => null);
   const r = await checkResult({ publicClient, qtumd, id: BigInt(id) });
-  if (!r.fulfilled) return verdict('Not finished yet.', [`Request ${id} is still waiting for its drand round or a provider value. Try again in a minute.`]);
+  if (!r.fulfilled) return verdict('Not finished yet.', [{ info: `Request ${id} is still waiting for its drand round or a provider value. Try again in a minute.` }]);
   const [{ asked }, href] = await Promise.all([found, link]);
 
   const counted = r.values.filter((v) => v !== ZERO).length;
@@ -141,25 +143,26 @@ async function check(id) {
     const side = heads(r.result) ? 'Heads' : 'Tails';
     const parity = side === 'Heads' ? 'even' : 'odd';
     item('coin', side, 'Coin flip', [...app('Made by the ', COINFLIP), ` contract, which keeps heads if the result is even. Result `, num(r.result), ` is ${parity}, so `, pill(side), '.']);
-    return verdict(['Result: ', pill(side)], [['Result ', num(r.result), ` is ${parity}`], ...lines, [...app('Flipped by the ', COINFLIP), ' contract']]);
+    return verdict(['Result: ', pill(side)], [...lines, { num: ['Result ', num(r.result), ` is ${parity}`] }, { app: [...app('Flipped by the ', COINFLIP), ' contract'] }]);
   }
   if (by === NFT.toLowerCase()) {
     const t = tierOf(r.result);
     const token = await publicClient.readContract({ address: NFT, abi: appAbi, functionName: 'tokenOfRequest', args: [BigInt(id)] }).catch(() => null);
     const name = token ? `Token #${token}` : 'The token';
     item('gem', t.name, 'NFT rarity', [`${name} of `, ...app('', NFT).slice(1), ` gets its rarity from result mod 100. That is ${t.roll}, and ${t.range} is `, pill(t.name), '.']);
-    return verdict(['Result: ', pill(t.name)], [['Result ', num(r.result), ` mod 100 is ${t.roll}`], ...lines, [`${name}, minted by `, ...app('', NFT).slice(1)]]);
+    return verdict(['Result: ', pill(t.name)], [...lines, { num: ['Result ', num(r.result), ` mod 100 is ${t.roll}`] }, { app: [`${name}, minted by `, ...app('', NFT).slice(1)] }]);
   }
 
   const tag = asked?.args.tag;
   const giveaway = tag && tag !== ZERO;
-  if (!giveaway) return verdict(['Result: ', pill(roll)], [...lines, { warn: 'As a roll from 1 to 100 (result mod 100 + 1)' }]);
-  if (!size) return verdict(['Result: ', pill(roll)], [...lines, 'A giveaway draw: open it from its own link to see which name won']);
+  const asRoll = { num: ['Result ', num(r.result), ` mod 100 + 1 is ${roll}`] };
+  if (!giveaway) return verdict(['Result: ', pill(roll)], [...lines, asRoll]);
+  if (!size) return verdict(['Result: ', pill(roll)], [...lines, asRoll, { info: 'A giveaway draw: open it from its own link to see which name won' }]);
 
   const k = Number(BigInt(r.result) % BigInt(size));
   item('win', 'Winner', 'Giveaway pick', ['The winner is the ', pill(ordinal(k + 1)), ` of ${size} names, sorted A to Z: result mod ${size} is ${k}, counting from 0.`]);
   const first = (await firstOf) ?? (await publicClient.readContract({ address: qtumd, abi, functionName: 'firstWithTag', args: [tag] }));
-  let firstLine = 'First roll of this list';
+  let firstLine = { ok: 'First roll of this list' };
   if (first === BigInt(id)) item('ok', 'First roll', 'First roll of this list', 'No earlier request used it, so this is not a re-roll.');
   else {
     // Anyone can roll a public list, so say who did, and when, rather than call it a re-roll.
@@ -169,10 +172,10 @@ async function check(id) {
     item('info', 'Not the first roll', 'Not the first roll', `Rolled around ${when}, by ${same}. If that was the host, this may be one of several tries.`);
     firstLine = { warn: [Object.assign(document.createElement('a'), { href: `?id=${first}&n=${size}`, textContent: 'Not the first roll' }), ' of this list'] };
   }
-  verdict(['Result: ', pill(ordinal(k + 1)), ` of ${size}`], [...lines, firstLine]);
+  verdict(['Result: ', pill(ordinal(k + 1)), ` of ${size}`], [...lines, { num: ['Result ', num(r.result), ` mod ${size} is ${k}`] }, firstLine]);
 }
 
-const fail = (err) => verdict('Could not check.', [err.shortMessage ?? err.message], true);
+const fail = (err) => verdict('Could not check.', [{ warn: err.shortMessage ?? err.message }], true);
 
 // The Check button spins until the check is done.
 function run(id) {
