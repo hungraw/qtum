@@ -44,7 +44,7 @@ Anyone can run one; no approval needed. A provider is a hash chain of secret val
 - **Back your own app.** If you do not trust the others, run your own provider and name it with `requestWith`. Your app then only needs to trust you.
 - **A quiet provider cannot block anything.** A late or missing value is left out and the result still comes.
 
-Setup: [worker/README.md](worker/README.md#providers).
+One command sets it up on a free Cloudflare account: [docs/provider.md](docs/provider.md). To join the default list, [apply here](https://github.com/hungraw/qtum/issues/new?template=provider.yml).
 
 ## Tested on testnet
 
@@ -92,11 +92,10 @@ QoreChain testnet, chain 9800.
 
 ## Docs
 
-- [Build with it](docs/build.md)
-- [How it works](docs/protocol.md)
-- [Threat model](docs/threat-model.md)
-- [Our review](docs/review.md) and [QCAI audit](docs/audit/README.md)
-- [Bot](worker/README.md)
+- **Use it:** [build with it](docs/build.md)
+- **Run a provider:** [provider guide](docs/provider.md), [bot internals](worker/README.md)
+- **How it works:** [protocol](docs/protocol.md), [threat model](docs/threat-model.md)
+- **Proof:** [testnet results](#tested-on-testnet), [our review](docs/review.md), [QCAI audit](docs/audit/README.md), [AI usage](AI_USAGE.md)
 
 ## Layout
 

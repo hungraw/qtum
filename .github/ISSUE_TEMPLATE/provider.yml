@@ -1,0 +1,38 @@
+name: Join the default providers
+description: Ask for your provider to be added to the default list.
+title: "Provider "
+labels: ["provider"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Run `node script/provider.mjs` in `worker/` first ([guide](https://github.com/hungraw/qtum/blob/main/docs/provider.md)). Anyone can use your provider through `requestWith` without this form; the default list is what `request` uses.
+  - type: input
+    id: address
+    attributes:
+      label: Provider address
+      description: Printed by the setup command.
+      placeholder: "0x..."
+    validations:
+      required: true
+  - type: input
+    id: x
+    attributes:
+      label: X handle
+      placeholder: "@handle"
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Who runs it, other providers you run, how long you plan to keep it up.
+  - type: checkboxes
+    id: terms
+    attributes:
+      label: Checks
+      options:
+        - label: I run this provider myself and run no other default provider.
+          required: true
+        - label: My seed and key are kept only by me.
+          required: true

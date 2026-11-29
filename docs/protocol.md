@@ -38,7 +38,7 @@ QoreChain stamps a block in whole seconds, before building it. So what matters i
 
 ## Providers
 
-- Anyone can run one: a program with a hash chain that reveals the next value. The contract checks each value hashes to the previous one.
+- Anyone can run one ([guide](provider.md)): a program with a hash chain that reveals the next value. The contract checks each value hashes to the previous one.
 - A provider can only reveal its next value, reveal late, stay quiet or leak its chain. None of these holds up a result.
 - New provider addresses are free, but nobody uses one unless an app or the default list picks it.
 - A provider changes its anchor only when no request waits on it, or once the last waiting request's deadline has passed.
@@ -47,7 +47,8 @@ QoreChain stamps a block in whole seconds, before building it. So what matters i
 
 - `request` uses a list of up to four. Apps store only the Qtumd address, so new providers need no app redeploy.
 - A change needs the admin's ML-DSA-87 signature and takes effect a day later (`proposeDefaults`, then anyone calls `applyDefaults`).
-- Apps that do not trust the defaults use `requestWith`.
+- The list is curated: a cheater running several default providers gains more choices after Q-Day. Providers apply through the [provider guide](provider.md#join-the-default-list).
+- Apps that do not trust the defaults use `requestWith`, which takes any registered provider.
 
 ## Tags
 
