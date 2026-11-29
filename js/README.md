@@ -1,1 +1,1 @@
-JavaScript library for apps using Qtum'd: send a request, read its inputs, and work out or check a result without trusting the contract. See `src/index.js`.
+JavaScript library for apps using Qtum'd: send a request, read its inputs, and work out or check a result without trusting the contract. Examples in [docs/build.md](../docs/build.md); code in `src/index.js`.

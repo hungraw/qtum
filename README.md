@@ -29,6 +29,8 @@ uint256 id = qtumd.request{value: qtumd.quote(60_000)}(60_000, bytes32(0));
 function onRandom(uint256 id, bytes32 result) external { ... }
 ```
 
+How to build with it, with recipes and ideas: [docs/build.md](docs/build.md).
+
 Two example apps, both live in the showcase:
 
 - [CoinFlip.sol](contracts/src/examples/CoinFlip.sol): heads if the result is even.
@@ -80,6 +82,7 @@ QoreChain testnet, chain 9800.
 
 ## Docs
 
+- [Build with it](docs/build.md)
 - [How it works](docs/protocol.md)
 - [Threat model](docs/threat-model.md)
 - [Our review](docs/review.md) and [QCAI audit](docs/audit/README.md)
