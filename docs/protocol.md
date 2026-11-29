@@ -48,6 +48,7 @@ QoreChain stamps a block in whole seconds, before building it. So what matters i
 - `request` uses a list of up to four. Apps store only the Qtumd address, so new providers need no app redeploy.
 - A change needs the admin's ML-DSA-87 signature and takes effect a day later (`proposeDefaults`, then anyone calls `applyDefaults`).
 - The list is curated: a cheater running several default providers gains more choices after Q-Day. Providers apply through the [provider guide](provider.md#join-the-default-list).
+- Today both defaults are run by the author, on two Cloudflare accounts. After Q-Day a result on the defaults is only as safe as that operator until outside providers join.
 - Apps that do not trust the defaults use `requestWith`, which takes any registered provider.
 
 ## Tags
