@@ -545,7 +545,10 @@ function turn(dir) {
     after(done);
   }
 }
-$('next').onclick = () => turn(1);
+$('next').onclick = () => {
+  $('hint').classList.add('gone');
+  turn(1);
+};
 $('prev').onclick = () => turn(-1);
 addEventListener('resize', place);
 place();

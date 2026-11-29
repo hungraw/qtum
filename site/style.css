@@ -119,7 +119,12 @@ h3 .aside { font-weight: 400; letter-spacing: -0.01em; }
 .connect { font: inherit; color: var(--or-deep); padding: 0 0 0.12em; border-radius: 0; font-weight: 600; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 8' preserveAspectRatio='none'%3E%3Cpath d='M1.5 5.2C22 3.4 48 6.6 70 4.6s21-.4 28.5.6' fill='none' stroke='%23ee4e14' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E") left bottom / 100% 0.36em no-repeat; }
 .connect:hover { background-color: transparent; color: var(--ink); }
 
-.turn { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 28px; }
+.turn { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 28px; position: relative; }
+/* Points at the next arrow until it is first used; back on every page load. */
+.hint { position: absolute; left: calc(50% + 64px); top: 18px; display: flex; align-items: flex-end; gap: 2px; color: var(--or); font-size: 19px; font-weight: 600; white-space: nowrap; pointer-events: none; transform: rotate(-3deg); transition: opacity 0.3s ease; animation: nudge 1.6s ease-in-out infinite; }
+.hint svg { width: 64px; height: 40px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.hint.gone { opacity: 0; }
+@keyframes nudge { 50% { translate: -5px -2px; } }
 .arrow { width: 52px; height: 52px; padding: 0; border-radius: 99px; display: grid; place-items: center; background: var(--white); color: var(--ink); border: 1.5px solid var(--line); }
 .arrow:hover { border-color: var(--ink); background: var(--white); }
 .arrow svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
@@ -231,6 +236,7 @@ details[open] > summary span { background: var(--or-soft); }
 .lost p { font-size: 22px; color: var(--mute); margin: 20px 0 32px; }
 
 @media (max-width: 760px) {
+  .hint { left: calc(50% + 2px); top: 56px; }
   .nav { grid-template-columns: 1fr auto; }
   .links { display: none; }
   .maths {
@@ -259,7 +265,7 @@ details[open] > summary span { background: var(--or-soft); }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .track { animation: none; }
-  .pill.buzz, .dots i { animation: none; }
+  .pill.buzz, .dots i, .hint { animation: none; }
   .logo .u, .nav { transition: none; }
 }
 
