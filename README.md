@@ -91,7 +91,7 @@ QoreChain testnet, chain 9800.
 | CoinFlip | `0x08bFE69d2E630930847754B819B4Ca0008640908` |
 | RarityNFT | `0x6fA45DB87D72fCc35195EB113bEa9A8bfF6752E8` |
 | Providers | `0x066501a147bF2C161B2B957d1201BAFf8e34caF9`, `0x3384dEb6de3F86eAE7da63fab5C2F712051882A3` |
-| Bots | `qor1w04j8683s9pkj8mq7rlj70klsh99gcazleuk7j`, `qor1z2y5sf290ej95a9hht0y60jv49mxrjtl2df9mv` |
+| Bots, which reveal values, deliver drand rounds and renew their EVM windows | `qor1w04j8683s9pkj8mq7rlj70klsh99gcazleuk7j`, `qor1z2y5sf290ej95a9hht0y60jv49mxrjtl2df9mv` |
 | Admin | `0xE6f003D5c30A4Bf3DF6693e61f3cDE5C6Cd8b662` |
 
 ## Docs
