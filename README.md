@@ -6,9 +6,11 @@ Verifiable randomness on QoreChain, built for Q-Day.
 
 **[Try it](https://qtumd.pages.dev)** · **[Watch the video](docs/media/qtumd.mp4)** (77 s) · Testnet only
 
-| Home | Showcase | Check page |
-|---|---|---|
-| ![Home](docs/media/site-hero.png) | ![Roll a number and pick a winner](docs/media/site-roll.png) | ![Check page](docs/media/site-check.png) |
+| Home | Roll and giveaway |
+|---|---|
+| ![Home](docs/media/site-hero.png) | ![Roll a number and pick a winner](docs/media/site-roll.png) |
+| **Coin flip and NFT contracts** | **Check page** |
+| ![Flip a coin and mint an NFT](docs/media/site-apps.png) | ![Check page](docs/media/site-check.png) |
 
 ## How it works
 
