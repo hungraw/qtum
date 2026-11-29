@@ -118,7 +118,7 @@ h3 { font-size: 30px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.
 .connect { font: inherit; color: var(--or-deep); padding: 0 0 0.12em; border-radius: 0; font-weight: 600; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 8' preserveAspectRatio='none'%3E%3Cpath d='M1.5 5.2C22 3.4 48 6.6 70 4.6s21-.4 28.5.6' fill='none' stroke='%23ee4e14' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E") left bottom / 100% 0.36em no-repeat; }
 .connect:hover { background-color: transparent; color: var(--ink); }
 
-.turn { display: flex; align-items: center; justify-content: center; gap: 18px; margin-top: 28px; }
+.turn { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 28px; }
 .arrow { width: 52px; height: 52px; padding: 0; border-radius: 99px; display: grid; place-items: center; background: var(--white); color: var(--ink); border: 1.5px solid var(--line); }
 .arrow:hover { border-color: var(--ink); background: var(--white); }
 .arrow svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
@@ -136,9 +136,6 @@ h3 { font-size: 30px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.
 .coin .back { transform: rotateX(180deg) translateZ(5px); }
 .coin .edge { background: linear-gradient(180deg, #8f2a05, var(--or-deep) 40%, #d94a12 60%, #8f2a05); }
 .ground { position: absolute; bottom: 0; width: 84px; height: 12px; border-radius: 50%; background: radial-gradient(closest-side, rgba(26, 23, 20, 0.22), transparent); }
-.dots-nav { display: flex; gap: 10px; min-width: 64px; justify-content: center; }
-.dots-nav i { width: 9px; height: 9px; border-radius: 9px; background: var(--line); transition: background 0.25s ease, width 0.25s ease; }
-.dots-nav i.on { background: var(--or); width: 22px; }
 
 .nft { width: 168px; height: 150px; border-radius: 22px; display: grid; align-content: space-between; padding: 14px 16px; background: var(--bg); border: 1.5px solid var(--line); text-align: left; transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease; }
 .nft span { font: 500 13px var(--mono); color: var(--mute); }
@@ -261,7 +258,7 @@ details[open] > summary span { background: var(--or-soft); }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .track { animation: none; }
-  .pill.buzz, .dots i, .dots-nav i { animation: none; transition: none; }
+  .pill.buzz, .dots i { animation: none; }
   .logo .u, .nav { transition: none; }
 }
 

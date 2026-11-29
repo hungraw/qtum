@@ -36,6 +36,16 @@ Two example apps, both live in the showcase:
 - [CoinFlip.sol](contracts/src/examples/CoinFlip.sol): heads if the result is even.
 - [RarityNFT.sol](contracts/src/examples/RarityNFT.sol): each mint gets one trait, its rarity, from `result mod 100`.
 
+## Run a provider
+
+Anyone can run one; no approval needed. A provider is a hash chain of secret values plus a bot that reveals them, and the bot here runs on a free Cloudflare account.
+
+- **It spreads trust.** A result stays unpredictable after Q-Day as long as one provider in the request is honest. More independent providers means less reliance on any one of them, us included.
+- **Back your own app.** If you do not trust the others, run your own provider and name it with `requestWith`. Your app then only needs to trust you.
+- **A quiet provider cannot block anything.** A late or missing value is left out and the result still comes.
+
+Setup: [worker/README.md](worker/README.md#providers).
+
 ## Tested on testnet
 
 | Check | Result | Script |

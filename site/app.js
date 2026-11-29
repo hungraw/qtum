@@ -501,10 +501,6 @@ let turning = false;
 const inView = () => (matchMedia('(max-width: 760px)').matches ? 1 : 2);
 function place() {
   [...track.children].forEach((c, i) => (c.inert = i >= inView()));
-  const n = inView();
-  const shown = Array.from({ length: n }, (_, k) => (first + k) % cards.length);
-  $('where').innerHTML = cards.map((_, i) => `<i class="${shown.includes(i) ? 'on' : ''}"></i>`).join('');
-  $('where').setAttribute('aria-label', `Showing ${shown.map((i) => cards[i].querySelector('h3').textContent).join(' and ')}`);
 }
 function turn(dir) {
   if (turning) return;
