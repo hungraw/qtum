@@ -28,6 +28,8 @@
 
 **Why two sources.** Each covers the other's gap. drand is public and unbiased today, but a quantum computer could work out its rounds early. A hash chain stays secret after Q-Day, but whoever runs it knows its next value, and in a commit-reveal between two parties the last to reveal can walk away from a result it dislikes. Mixed, nobody has to be trusted alone: before Q-Day drand hides the result from every provider, and after Q-Day one honest provider keeps it unpredictable.
 
+**Where the quantum safety comes from.** Not from signatures alone. The secret part of every result is a hash chain value, and hashes survive a quantum computer. ML-DSA-87 then guards the only thing an attacker with a stolen classical key could change: which chain a provider is bound to, and which providers are the defaults.
+
 Full design: [How it works](docs/protocol.md).
 
 ## Use it
