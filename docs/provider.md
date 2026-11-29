@@ -35,7 +35,7 @@ If the bot stops, requests that picked you still get results, without your value
 
 ## Join the default list
 
-`request` uses a default list of up to four providers; `requestWith` takes any. Being on the default list means apps that never chose a provider rely on you.
+Both default providers are run by the author today, so independent operators are wanted. `request` uses a default list of up to four providers; `requestWith` takes any. Being on the default list means apps that never chose a provider rely on you.
 
 The list stays curated, since a cheater who runs several default providers gains more choices after Q-Day. To join:
 

@@ -48,7 +48,7 @@ Anyone can run one; no approval needed. A provider is a hash chain of secret val
 - **Back your own app.** If you do not trust the others, run your own provider and name it with `requestWith`. Your app then only needs to trust you.
 - **A quiet provider cannot block anything.** A late or missing value is left out and the result still comes.
 
-One command sets it up on a free Cloudflare account: [docs/provider.md](docs/provider.md). To join the default list, [apply here](https://github.com/hungraw/qtum/issues/new?template=provider.yml).
+**Both default providers are ours today, so we want more operators.** One command sets one up on a free Cloudflare account ([docs/provider.md](docs/provider.md)), then [apply here](https://github.com/hungraw/qtum/issues/new?template=provider.yml) to join the default list.
 
 ## Tested on testnet
 
