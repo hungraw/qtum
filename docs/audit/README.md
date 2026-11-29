@@ -15,7 +15,7 @@ QoreChain's AI auditor, run twice on the flattened Qtumd source. The contract ha
 
 ## Findings
 
-No finding needed a code change. Run 2 repeated the first three and added two.
+No finding needed a code change, so run 2 used the same code. That also shows how much the AI varies: on identical code it repeated three findings and added two.
 
 | Run | Severity | Finding | Answer | Test |
 |---|---|---|---|---|
