@@ -249,6 +249,9 @@ details[open] > summary span { background: var(--or-soft); }
   .stage .steps li + li::before { margin: 0 6px; }
   .names { grid-template-columns: repeat(2, 1fr); }
   .flow { flex-direction: column; }
+  .flow li { flex: none; }
+  .flow li.bg { padding-right: 96px; }
+  .flow li.bg .ic { width: 100px; height: 100px; }
   .lookup { width: min(100%, 440px); }
   .lookup input { width: auto; flex: 1; min-width: 0; }
   .flow li.op { align-self: center; }
