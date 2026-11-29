@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { bytesToHex, createPublicClient, encodeFunctionData, hexToBytes, http, keccak256, parseEther, toEventSelector } from 'viem';
+import { bytesToHex, createPublicClient, encodeFunctionData, hexToBytes, http, keccak256, parseAbi, parseEther, toEventSelector } from 'viem';
 import { abi, testnet, fetchRound, roundAt, roundTime, Status } from '../../js/src/index.js';
 import { valuesAt, kvCheckpoints, metaKey } from './chain.js';
 import { loadSigner, signTransaction } from './signer.js';
@@ -8,7 +8,11 @@ import { nextTick } from './timing.js';
 import signerWasm from './signer.wasm';
 
 // Worst cases measured: fulfil with four providers and a 500,000 gas callback 617,483; deliverRound 216,958.
-const GAS = { deliverRound: 300_000n, fulfil: 200_000n, request: 200_000n, withdraw: 60_000n };
+const GAS = { deliverRound: 300_000n, fulfil: 200_000n, request: 200_000n, withdraw: 60_000n, flip: 250_000n, mint: 300_000n };
+// The example apps the demo can call for a visitor, and the callback gas both use.
+const APPS = { flip: 'COINFLIP', mint: 'NFT' };
+const APP_ABI = parseAbi(['function flip() payable returns (uint256)', 'function mint() payable returns (uint256)']);
+const APP_CALLBACK_GAS = 60_000;
 // Requests read per tick. Each one costs CPU to decode, and the free plan allows 10 ms.
 const MAX_READS = 25;
 // New requests looked for past the last known count; a bigger burst is picked up a tick later.
@@ -42,7 +46,7 @@ const IDLE_MS = 6_000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** The one bot instance. It ticks twice per drand round and is the only sender, so nonces never clash. */
-export class Bot extends DurableObject {
+export class BotObject extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.signer = loadSigner(signerWasm);
@@ -84,7 +88,9 @@ export class Bot extends DurableObject {
     return this.client.readContract({ address: this.env.QTUMD, abi, functionName, args });
   }
 
-  async start() {
+  async start(version) {
+    // Called each minute with the Worker's version: an object still on older code restarts into the new one.
+    if (version && version !== this.env.VERSION?.id) this.ctx.abort('new version');
     if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(Date.now());
   }
 
@@ -329,9 +335,10 @@ export class Bot extends DurableObject {
 
   /** One batch in nonce order: reveals and the round execute before the fulfils that need them, usually in one block. */
   async sendAll(txs) {
-    const raws = txs.map(([functionName, args, gas = GAS[functionName], value = 0n], i) =>
+    const raws = txs.map(([functionName, args, gas = GAS[functionName], value = 0n, to = this.env.QTUMD], i) =>
       signTransaction(this.signer, this.key, {
-        type: 'legacy', chainId: testnet.id, nonce: this.nonce + i, gasPrice: this.gasPrice, gas, to: this.env.QTUMD, value, data: encodeFunctionData({ abi, functionName, args }),
+        type: 'legacy', chainId: testnet.id, nonce: this.nonce + i, gasPrice: this.gasPrice, gas, to, value,
+        data: encodeFunctionData({ abi: to === this.env.QTUMD ? abi : APP_ABI, functionName, args }),
       }),
     );
     const sent = await this.sendRaw(raws);
@@ -387,13 +394,14 @@ export class Bot extends DurableObject {
   async upkeep() {
     const [w, fee, owed] = await Promise.all([windowStatus(this.env), this.read('fee'), this.read('owed', [this.env.BOT])]);
     this.fee = fee;
-    const scoped = w.allowed_targets?.includes(this.env.QTUMD.toLowerCase());
+    const targets = [this.env.QTUMD, this.env.COINFLIP, this.env.NFT].filter(Boolean);
+    const scoped = targets.every((t) => w.allowed_targets?.includes(t.toLowerCase()));
     const low = !w.live || !scoped || Number(w.remaining_blocks) < 900 || Number(w.remaining_txs) < 300 || BigInt(w.remaining_value) * 10n ** 12n < WINDOW_LOW;
     if (low) {
       // The window tx uses the same account sequence as our EVM transactions, so only open it with none waiting.
       const [mined, pending] = await Promise.all(['latest', 'pending'].map((blockTag) => this.client.getTransactionCount({ address: this.env.BOT, blockTag })));
       if (pending > mined) return false;
-      console.log('window opened', await openWindow(this.env, this.signer, { ...WINDOW, targets: [this.env.QTUMD] }));
+      console.log('window opened', await openWindow(this.env, this.signer, { ...WINDOW, targets }));
       this.nonce = null;
       return true;
     }
@@ -410,7 +418,7 @@ export class Bot extends DurableObject {
    * No-wallet demo: the bot requests on a visitor's behalf, within a per-visitor and a daily limit. Returns the tx
    * hash; the site reads the receipt itself.
    */
-  async roll(visitor, tag) {
+  async roll(visitor, tag, app) {
     const now = Date.now();
     if (now - (this.cooldown.get(visitor) ?? 0) < ROLL_COOLDOWN_MS) return { status: 429, error: 'one free roll every 15 s; try again shortly' };
     const day = `day:${new Date(now).toISOString().slice(0, 10)}`;
@@ -424,7 +432,8 @@ export class Bot extends DurableObject {
     // request brings them about a block later.
     return this.exclusive(async () => {
       await this.ensureNonce();
-      const [request] = await this.sendAll([['request', [0, tag], GAS.request, this.fee]]);
+      const tx = app ? [app, [], GAS[app], await this.read('quote', [APP_CALLBACK_GAS]), this.env[APPS[app]]] : ['request', [0, tag], GAS.request, this.fee];
+      const [request] = await this.sendAll([tx]);
       if (request.status === 'rejected') return { status: 502, error: request.reason };
       await this.wake();
       return { hash: request.value };
@@ -478,7 +487,8 @@ export default {
       if (!(await env.ROLLS.limit({ key: visitor })).success) return json({ error: 'too many free rolls from here; try again in a minute' }, 429);
       const body = await request.json().catch(() => ({}));
       const tag = /^0x[0-9a-fA-F]{64}$/.test(body.tag ?? '') ? body.tag : ZERO;
-      const { status = 200, ...out } = await bot(env).roll(visitor, tag).catch((e) => ({ status: 502, error: e.shortMessage ?? e.message }));
+      const app = Object.hasOwn(APPS, body.app) ? body.app : null;
+      const { status = 200, ...out } = await bot(env).roll(visitor, tag, app).catch((e) => ({ status: 502, error: e.shortMessage ?? e.message }));
       return json(out, status);
     }
     if (pathname === '/tx') {
@@ -501,6 +511,6 @@ export default {
   },
   // A safety net: the bot keeps its own schedule, this only restarts it if it ever stopped.
   async scheduled(_event, env) {
-    await bot(env).start();
+    await bot(env).start(env.VERSION?.id);
   },
 };

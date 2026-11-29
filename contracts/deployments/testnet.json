@@ -16,5 +16,10 @@
     "address": "0x08bFE69d2E630930847754B819B4Ca0008640908",
     "tx": "0x11f7c336975c9a7f8153af228ebdad000b65e762526f10d2724bd4239346db69",
     "block": 10857507
+  },
+  "rarityNFT": {
+    "address": "0x6fA45DB87D72fCc35195EB113bEa9A8bfF6752E8",
+    "tx": "0x6886e7422b3899d0b17c1f42da175b32a084bbc86f1ffac95c50592e04a9a2ae",
+    "block": 10942131
   }
 }

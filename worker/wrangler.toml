@@ -15,6 +15,8 @@ WS_URL = "https://evm-ws-testnet.qore.host"
 REST_URL = "https://api-testnet.qore.host"
 COMET_URL = "https://rpc-testnet.qore.host"
 QTUMD = "0xb6EAFf4a525E711Cb90bf9DD57c389390a748386"
+COINFLIP = "0x08bFE69d2E630930847754B819B4Ca0008640908"
+NFT = "0x6fA45DB87D72fCc35195EB113bEa9A8bfF6752E8"
 PROVIDERS = "0x066501a147bF2C161B2B957d1201BAFf8e34caF9"
 BOT = "0x73eB23E8F18143691F60F0fF2f3edF85CA5463A2"
 BOT_COSMOS = "qor1w04j8683s9pkj8mq7rlj70klsh99gcazleuk7j"
@@ -22,7 +24,7 @@ DAILY_ROLLS = "300"
 
 [[durable_objects.bindings]]
 name = "BOT_DO"
-class_name = "Bot"
+class_name = "BotObject"
 
 # Checked in the Worker, before the Durable Object.
 [[ratelimits]]
@@ -33,6 +35,15 @@ simple = { limit = 4, period = 60 }
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Bot"]
+
+# A deploy does not restart an object that holds an open WebSocket. The rename forced one restart; since then the
+# cron passes each new version to the object, which restarts itself.
+[[migrations]]
+tag = "v2"
+renamed_classes = [{ from = "Bot", to = "BotObject" }]
+
+[version_metadata]
+binding = "VERSION"
 
 # Created with `wrangler kv namespace create CHAINS`.
 [[kv_namespaces]]
@@ -60,7 +71,10 @@ DAILY_ROLLS = "0"
 
 [[env.reveal.durable_objects.bindings]]
 name = "BOT_DO"
-class_name = "Bot"
+class_name = "BotObject"
+
+[env.reveal.version_metadata]
+binding = "VERSION"
 
 [[env.reveal.kv_namespaces]]
 binding = "CHAINS"

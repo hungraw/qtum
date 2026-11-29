@@ -53,7 +53,13 @@ QoreChain stamps a block in whole seconds, before building it. So what matters i
 
 A request can carry a tag, such as the hash of a giveaway's names. `firstWithTag(tag)` keeps the first request per tag, so a re-rolled giveaway shows. The check page says whether a roll was the first.
 
-The giveaway on the site needs no contract of its own: it sends a tagged request and takes `result mod n` over the sorted names.
+## Example apps
+
+- **Giveaway** (site only): a tagged request, then `result mod n` over the sorted names. It needs no contract of its own.
+- **[CoinFlip](../contracts/src/examples/CoinFlip.sol)**: heads if the result is even. Has `setQtumd`, so its owner can move it to a new version.
+- **[RarityNFT](../contracts/src/examples/RarityNFT.sol)**: each mint requests a number; `result mod 100` sets the rarity (0 to 59 Common, 60 to 89 Rare, 90 to 98 Epic, 99 Legendary). No setter, since the odds matter.
+
+The check page reads each one's result the same way as its contract.
 
 ## Upgrades
 

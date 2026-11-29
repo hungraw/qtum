@@ -29,6 +29,7 @@ Three rounds before the QCAI audit (2026-11-27): a line-by-line pass over `contr
 | A slow drand round could take more subrequests than the free plan allows | Medium | 15 polls per run, from 0.25 s after the round |
 | `/status` and `/roll` floods could use up the daily Durable Object quota | Medium | `/status` cached 5 s; most repeat rolls turned away by the Worker |
 | Signatures and decodes in one run could pass 10 ms of CPU | Medium | At most 10 sends and 25 reads per run |
+| A deploy left the object running old code, because its open WebSocket kept it alive | High | It restarts itself when the cron reports a newer version |
 | Held its send lock while waiting for drand, delaying demo rolls | Speed | Waits outside the lock |
 | Skipped a whole tick while any tx waited, delaying results | Speed | Tracks its own nonce in memory |
 | Reveals landed 1 to 3 s after a request, 3 of 18 right on the deadline | Reliability | The chain pushes requests over a WebSocket; reveals now land 1 to 2 s after |

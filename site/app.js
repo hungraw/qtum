@@ -1,5 +1,5 @@
 import { sha256, parseEventLogs, createWalletClient, custom } from 'viem';
-import { BOT, publicClient, qtumd, abi, Status, roundTime, roundAt, readInputs, computeResult, DRAND, short, listTag, cleanNames, testnet } from './chain.js';
+import { BOT, publicClient, qtumd, abi, Status, roundTime, roundAt, readInputs, computeResult, DRAND, short, listTag, cleanNames, testnet, COINFLIP, NFT, APP_CALLBACK_GAS, appAbi, heads, tierOf, TIERS } from './chain.js';
 
 const $ = (id) => document.getElementById(id);
 const read = (functionName, args) => publicClient.readContract({ address: qtumd, abi, functionName, args });
@@ -138,7 +138,12 @@ const STEPS = ['Requested', 'Round out', 'On chain'];
 // QoreX opens the post-quantum window QoreChain needs for each EVM transaction itself.
 let wallet = null;
 let freeAt = 0;
-async function send(tag) {
+// `app` is 'flip' or 'mint' for the example contracts, which make the request themselves.
+async function send(tag, app) {
+  if (wallet && app) {
+    const fee = await read('quote', [APP_CALLBACK_GAS]);
+    return wallet.writeContract({ address: app === 'flip' ? COINFLIP : NFT, abi: appAbi, functionName: app, value: fee });
+  }
   if (wallet) {
     const fee = await read('quote', [0]);
     return wallet.writeContract({ address: qtumd, abi, functionName: 'request', args: [0, tag ?? `0x${'00'.repeat(32)}`], value: fee });
@@ -146,7 +151,7 @@ async function send(tag) {
   // A plain-text body makes this a simple request, so the browser sends no preflight first.
   const wait = Math.ceil((freeAt - Date.now()) / 1000);
   if (wait > 0) throw new Error(`one free roll every 15 s; try again in ${wait} s, or connect QoreX`);
-  const res = await fetch(`${BOT}/roll`, { method: 'POST', body: JSON.stringify({ tag }) });
+  const res = await fetch(`${BOT}/roll`, { method: 'POST', body: JSON.stringify({ tag, app }) });
   if (res.ok) freeAt = Date.now() + 15_000;
   const body = await res.json().catch(() => ({ error: 'the bot did not answer' }));
   if (!res.ok) throw new Error(body.error);
@@ -212,7 +217,7 @@ function watch(provider) {
   provider.on?.('accountsChanged', ([account]) => wallet && (account ? signIn(account) : signOut()));
 }
 
-async function run(tag, strip, status, shown, started, names = '') {
+async function run(tag, strip, status, shown, started, names = '', app, onReceipt) {
   strip.hidden = false;
   strip.innerHTML = STEPS.map((s) => `<li>${s}</li>`).join('');
   const show = (n) => [...strip.children].forEach((li, i) => (li.className = i < n ? 'done' : i === n ? 'now' : ''));
@@ -220,14 +225,15 @@ async function run(tag, strip, status, shown, started, names = '') {
   status.textContent = 'Sending the request…';
   show(0);
 
-  const hash = await send(tag).catch((e) => {
+  const hash = await send(tag, app).catch((e) => {
     strip.hidden = true;
     throw e;
   });
   started();
   const receipt = await publicClient.waitForTransactionReceipt({ hash, pollingInterval: 200 });
   const [event] = parseEventLogs({ abi, logs: receipt.logs, eventName: 'Requested' });
-  if (!event) throw new Error('the request failed');
+  if (!event || receipt.status !== 'success') throw new Error('the request failed');
+  onReceipt?.(receipt);
   const { id, round } = event.args;
   const link = `${typeof CHECK_PAGE === "string" ? CHECK_PAGE : "check.html"}?id=${id}${names}`;
   const done = `Request ${id} done. <a class="stroke" href="${link}">Check it yourself</a>`;
@@ -387,3 +393,143 @@ $('pick').onclick = async () => {
   picking = false;
   loading(button, false);
 };
+
+// Flip a coin through the CoinFlip contract: the coin tosses while the request runs and lands on the side the
+// contract will keep, heads if the result is even.
+$('flip').onclick = async () => {
+  const button = $('flip');
+  const coin = $('coin');
+  loading(button, true);
+  let swap = null;
+  try {
+    await run(
+      undefined, $('flip-strip'), $('flip-status'),
+      (result) => {
+        clearInterval(swap);
+        coin.classList.remove('toss');
+        coin.textContent = heads(result) ? 'Heads' : 'Tails';
+        void coin.offsetWidth;
+        coin.classList.add('land');
+        loading(button, false);
+      },
+      () => {
+        coin.classList.remove('land');
+        coin.textContent = 'H';
+        if (calm) return (coin.textContent = '···');
+        coin.classList.add('toss');
+        swap = setInterval(() => (coin.textContent = coin.textContent === 'H' ? 'T' : 'H'), 250);
+      },
+      '', 'flip',
+    );
+  } catch (e) {
+    fail($('flip-status'), e);
+  }
+  clearInterval(swap);
+  coin.classList.remove('toss');
+  if (/^[HT·]+$/.test(coin.textContent)) coin.textContent = '?';
+  loading(button, false);
+};
+
+// Mint an NFT whose one trait, its rarity, comes from the number. The tiers flick past while the request runs.
+$('mint').onclick = async () => {
+  const button = $('mint');
+  const nft = $('nft');
+  const odds = [...$('odds').children];
+  const mark = (i) => {
+    nft.className = i < 0 ? 'nft' : `nft t${i + 1}`;
+    $('tier').textContent = i < 0 ? '?' : TIERS[i][1];
+    odds.forEach((o, k) => o.classList.toggle('at', k === i));
+  };
+  loading(button, true);
+  let cycle = null;
+  let landed = false;
+  try {
+    await run(
+      undefined, $('mint-strip'), $('mint-status'),
+      (result) => {
+        clearInterval(cycle);
+        landed = true;
+        mark(tierOf(result).i);
+        buzz(nft);
+        loading(button, false);
+      },
+      () => {
+        mark(-1);
+        $('nft-id').textContent = "Qtum'd Rarity";
+        let k = 0;
+        if (!calm) cycle = setInterval(() => mark(k++ % 4), 140);
+      },
+      '', 'mint',
+      (receipt) => {
+        const [t] = parseEventLogs({ abi: appAbi, logs: receipt.logs.filter((l) => l.address.toLowerCase() === NFT.toLowerCase()), eventName: 'Transfer' });
+        if (t) $('nft-id').textContent = `Token #${t.args.tokenId}`;
+      },
+    );
+  } catch (e) {
+    fail($('mint-status'), e);
+  }
+  clearInterval(cycle);
+  if (!landed) mark(-1);
+  loading(button, false);
+};
+
+// Carousel: two cards in view (one on a phone), looping both ways. A turn slides the track by one card, then moves
+// the card that left to the other end, so it never runs out.
+const track = $('demos');
+const cards = [...track.children];
+let first = 0;
+let turning = false;
+const inView = () => (matchMedia('(max-width: 760px)').matches ? 1 : 2);
+function place() {
+  [...track.children].forEach((c, i) => (c.inert = i >= inView()));
+  const n = inView();
+  const shown = Array.from({ length: n }, (_, k) => ((first + k) % cards.length) + 1);
+  $('where').textContent = `${shown.join('–')} / ${cards.length}`;
+}
+function turn(dir) {
+  if (turning) return;
+  turning = true;
+  const step = track.children[0].offsetWidth + parseFloat(getComputedStyle(track).columnGap || 24);
+  const ease = calm ? 'none' : 'transform 0.45s cubic-bezier(0.3, 0.7, 0.2, 1)';
+  // Cards have their own transitions, so wait for the track's, with a timer in case it never fires.
+  const after = (fn) => {
+    if (calm) return fn();
+    let t = null;
+    const go = (e) => {
+      if (e && e.target !== track) return;
+      track.removeEventListener('transitionend', go);
+      clearTimeout(t);
+      fn();
+    };
+    track.addEventListener('transitionend', go);
+    t = setTimeout(go, 600);
+  };
+  const done = () => {
+    turning = false;
+    first = (first + dir + cards.length) % cards.length;
+    place();
+  };
+  if (dir > 0) {
+    track.style.transition = ease;
+    track.style.transform = `translateX(${-step}px)`;
+    const end = () => {
+      track.style.transition = 'none';
+      track.append(track.children[0]);
+      track.style.transform = 'none';
+      done();
+    };
+    after(end);
+  } else {
+    track.style.transition = 'none';
+    track.prepend(track.lastElementChild);
+    track.style.transform = `translateX(${-step}px)`;
+    void track.offsetWidth;
+    track.style.transition = ease;
+    track.style.transform = 'none';
+    after(done);
+  }
+}
+$('next').onclick = () => turn(1);
+$('prev').onclick = () => turn(-1);
+addEventListener('resize', place);
+place();

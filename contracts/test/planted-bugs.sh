@@ -52,5 +52,11 @@ plant $C 'heads[msg.sender][id] =' 'heads[address(0)][id] =' "results not kept p
 plant $C '        qtumd = next;' '' "setQtumd does not move the game"
 plant $C 'require(msg.sender == address(qtumd), "only qtumd");' 'require(msg.sender != address(0), "only qtumd");' "callback from an old or any Qtumd accepted"
 
+N=src/examples/RarityNFT.sol
+plant $N 'roll < 60 ? 1' 'roll <= 60 ? 1' "rarity edge off by one"
+plant $N 'roll < 99 ? 3 : 4' 'roll < 98 ? 3 : 4' "legendary odds doubled"
+plant $N 'require(msg.sender == address(qtumd), "only qtumd");' '' "anyone can set a rarity"
+plant $N 'require(msg.sender == from && ownerOf[tokenId] == from, "not owner");' 'require(ownerOf[tokenId] == from, "not owner");' "anyone can move a token"
+
 echo "caught $caught, missed $missed"
 [ "$missed" -eq 0 ]

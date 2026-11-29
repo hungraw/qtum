@@ -10,9 +10,9 @@ A Cloudflare Worker that delivers drand rounds, reveals provider values and fulf
 - **Sends once.** A round or fulfil is only resent after 6 s.
 - **Sends over the open WebSocket** in one ordered batch; a fresh https connection took 0.8 to 2.4 s. http is the fallback.
 - **Keeps nonces in memory.** It is the only sender for its account. After a restart it waits up to 30 s for its last txs.
-- **`POST /roll`** makes a request for a no-wallet visitor and returns the tx hash. Reveals follow a block later, so nobody can copy them from the mempool. One roll per visitor every 15 s, 300 a day.
+- **`POST /roll`** makes a request for a no-wallet visitor and returns the tx hash. With `"app": "flip"` or `"mint"` it calls CoinFlip or RarityNFT instead, which make the request themselves. Reveals follow a block later, so nobody can copy them from the mempool. One roll per visitor every 15 s, 300 a day.
 - **`GET /status`** shows the worst block lag seen and restarts the schedule if needed. Cached for 5 s.
-- **Renews its own EVM window** before it runs low. That needs an ML-DSA-87 signature, about 11 ms in JavaScript, over the free plan's 10 ms of CPU, so signing and hashing run in WebAssembly.
+- **Renews its own EVM window**, scoped to Qtumd, CoinFlip and RarityNFT, before it runs low. That needs an ML-DSA-87 signature, about 11 ms in JavaScript, over the free plan's 10 ms of CPU, so signing and hashing run in WebAssembly.
 
 ## Free plan budget, per day
 
@@ -24,6 +24,8 @@ A Cloudflare Worker that delivers drand rounds, reveals provider values and fulf
 | CPU per run | 10 ms | signing and hashing in WebAssembly |
 
 State lives in memory and is saved at most once a minute.
+
+A deploy does not restart the object while it holds its WebSocket, so the cron passes the Worker's version each minute and an object on older code restarts itself.
 
 ## Signer
 `src/signer.wasm` is built from `signer/` (Rust: `fips204`, `k256`, `sha3`, pinned in `Cargo.toml`):

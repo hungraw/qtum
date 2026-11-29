@@ -8,7 +8,7 @@ Qtum'd was built by one person, Tuan Hung Nguyen, with Claude Code (Anthropic, O
 |---|---|---|
 | Idea | Researched QoreChain testnet and listed options | Picked a randomness service and set the goal: fair after Q-Day, checkable by anyone |
 | Protocol | Drafted the design | Found gaps in drafts and approved each version |
-| Contracts | Wrote `Qtumd.sol`, the drand and PQC wrappers, `CoinFlip.sol` | Set the rules: simple code, no layers, never edit `vendor/` |
+| Contracts | Wrote `Qtumd.sol`, the drand and PQC wrappers, `CoinFlip.sol`, `RarityNFT.sol` | Set the rules: simple code, no layers, never edit `vendor/` |
 | Tests | Wrote the Foundry tests, planted-bug script and live scripts | Set the test rule: few tests, expected values from outside our code, each must catch a planted bug |
 | Bots | Wrote the Cloudflare Worker and the WebAssembly signer | Did logins, wallet approvals and accounts; keys never leave local files |
 | Review | Ran three review rounds with separate agents | Chose what to fix and when to run QCAI |
@@ -21,7 +21,7 @@ Qtum'd was built by one person, Tuan Hung Nguyen, with Claude Code (Anthropic, O
 1. **Rules first.** An instructions file in the repo sets the rules every session starts from.
 2. **Facts from the chain.** Before designing, the agent probed testnet with real transactions. It found `BLOCKHASH` returns zero and `PREVRANDAO` is constant, so there is no in-contract randomness. The design starts from that.
 3. **Small steps, live checks.** Every change ends with `forge test`, the planted-bug script and, for anything on chain, a testnet run.
-4. **Planted bugs.** `contracts/test/planted-bugs.sh` puts 37 known bugs in one at a time; the tests catch all 37.
+4. **Planted bugs.** `contracts/test/planted-bugs.sh` puts 41 known bugs in one at a time; the tests catch all 41.
 5. **Separate reviewers.** One agent hunted cheats, one hunted bugs, a fresh one checked the fixes. All in [docs/review.md](docs/review.md).
 6. **QCAI.** Two runs on the deployed source, 65/100 both times, every finding answered in [docs/audit](docs/audit/README.md).
 

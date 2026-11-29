@@ -1,4 +1,4 @@
-import { publicClient, qtumd as latest, isOurs, abi, checkResult, short, roundTime, DRAND, BOT } from './chain.js';
+import { publicClient, qtumd as latest, isOurs, abi, checkResult, short, roundTime, DRAND, BOT, COINFLIP, NFT, appAbi, heads, tierOf } from './chain.js';
 
 const params = new URLSearchParams(location.search);
 // A giveaway link says how many names were in the draw: check.html?id=31&n=8
@@ -37,6 +37,8 @@ const ICON = {
   info: '<path d="M12 11v6M12 7.5v.5"/>',
   pq: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   win: '<path d="M4 18h16M5 18l-1-10 5 4 3-6 3 6 5-4-1 10"/>',
+  coin: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/>',
+  gem: '<path d="M7 4h10l4 5-9 11L3 9z"/><path d="M3 9h18"/>',
 };
 let list = null;
 
@@ -129,6 +131,22 @@ async function check(id) {
   const roll = String((BigInt(r.result) % 100n) + 1n);
   const lines = [['drand round ', proof(r.round, n), ` ${r.drandMatches ? 'matches' : 'does not match'}`], `${counted} of ${r.picks.length} provider values counted`];
   if (!r.drandMatches || !r.matches) return verdict('Result does not match.', lines, true);
+
+  // Requests made by our example apps get the app's own reading of the number.
+  const by = asked?.args.requester?.toLowerCase();
+  const app = (text, address) => [text, Object.assign(document.createElement('a'), { className: 'stroke', href: `https://github.com/hungraw/qtum/blob/main/contracts/src/examples/${address === COINFLIP ? 'CoinFlip' : 'RarityNFT'}.sol`, target: '_blank', rel: 'noopener', textContent: address === COINFLIP ? 'CoinFlip' : 'RarityNFT' })];
+  if (by === COINFLIP.toLowerCase()) {
+    const side = heads(r.result) ? 'Heads' : 'Tails';
+    item('coin', side, 'Coin flip', [...app('Made by the ', COINFLIP), ` contract, which keeps heads if the result is even. It is ${side === 'Heads' ? 'even' : 'odd'}, so `, pill(side), '.']);
+    return verdict(['Result: ', pill(side)], [...lines, [...app('Flipped by the ', COINFLIP), ' contract']]);
+  }
+  if (by === NFT.toLowerCase()) {
+    const t = tierOf(r.result);
+    const token = await publicClient.readContract({ address: NFT, abi: appAbi, functionName: 'tokenOfRequest', args: [BigInt(id)] }).catch(() => null);
+    const name = token ? `Token #${token}` : 'The token';
+    item('gem', t.name, 'NFT rarity', [`${name} of `, ...app('', NFT).slice(1), ` gets its rarity from result mod 100. That is ${t.roll}, and ${t.range} is `, pill(t.name), '.']);
+    return verdict(['Result: ', pill(t.name)], [...lines, [`${name}, minted by `, ...app('', NFT).slice(1)]]);
+  }
 
   const tag = asked?.args.tag;
   const giveaway = tag && tag !== ZERO;

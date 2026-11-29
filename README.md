@@ -2,7 +2,7 @@
 
 ![Qtum'd: randomness nobody can rig](docs/media/cover.png)
 
-Random numbers for QoreChain apps. Nobody can rig the result, not even us, and that still holds after Q-Day.
+Verifiable randomness for QoreChain, built to stay secure after Q-Day.
 
 **[Try it](https://qtumd.pages.dev)** · **[Watch the video](docs/media/qtumd.mp4)** (77 s) · Testnet only
 
@@ -29,7 +29,10 @@ uint256 id = qtumd.request{value: qtumd.quote(60_000)}(60_000, bytes32(0));
 function onRandom(uint256 id, bytes32 result) external { ... }
 ```
 
-[CoinFlip.sol](contracts/src/examples/CoinFlip.sol) is a full example: a coin flip in one function.
+Two example apps, both live in the showcase:
+
+- [CoinFlip.sol](contracts/src/examples/CoinFlip.sol): heads if the result is even.
+- [RarityNFT.sol](contracts/src/examples/RarityNFT.sol): each mint gets one trait, its rarity, from `result mod 100`.
 
 ## Tested on testnet
 
@@ -40,7 +43,7 @@ function onRandom(uint256 id, bytes32 result) external { ... }
 | drand signature for the wrong round | Refused, 2 of 2 | same |
 | Reveals from our two bots on two Cloudflare accounts | 12 of 12 counted, 1 to 3 s to spare | `worker/script/reveal-timing.mjs` |
 | Demo roll, click to number | 7.5 to 7.9 s | `worker/script/roll-timing.mjs` |
-| Foundry tests, then 37 planted bugs | 26 pass, 37 of 37 caught | `forge test`, `contracts/test/planted-bugs.sh` |
+| Foundry tests, then 41 planted bugs | 28 pass, 41 of 41 caught | `forge test`, `contracts/test/planted-bugs.sh` |
 
 Output of the first run: [testnet-run.json](contracts/deployments/testnet-run.json). To rerun it with your own account (about 3 QOR from the faucet), put `MNEMONIC` and `EVM_ADDRESS` in an env file, then:
 
@@ -54,7 +57,7 @@ Foundry has no post-quantum precompiles, so tests use a stand-in ([MockPQC.sol](
 
 | Requirement | Where |
 |---|---|
-| Scoped EVM window | Each bot opens a window for the Qtumd contract only (1,000 txs, 10 QOR, 17,280 blocks) and renews it: `upkeep` in [worker/src/index.js](worker/src/index.js) |
+| Scoped EVM window | Each bot opens a window for Qtumd and the two example apps only (1,000 txs, 10 QOR, 17,280 blocks) and renews it: `upkeep` in [worker/src/index.js](worker/src/index.js) |
 | pqcVerify | [QorePQC.sol](contracts/src/QorePQC.sol) calls `0x0A01` and `0x0A02` for provider anchors and default-list changes. Anchor txs: `0xa6c1ea6a4684b50d0c65c9ff985f018ca169649230bb9a210701fb25c8b5acc5`, `0x6c64b99c26180f7301d19a6812e8459336aefd462c7f471d8d22a868291067ef` |
 | QCAI audit | 65/100 on two runs, every finding answered: [docs/audit](docs/audit/README.md) |
 | Foundry tests | [contracts/test](contracts/test), run by CI on every push |
@@ -70,6 +73,7 @@ QoreChain testnet, chain 9800.
 |---|---|
 | Qtumd | `0xb6EAFf4a525E711Cb90bf9DD57c389390a748386` |
 | CoinFlip | `0x08bFE69d2E630930847754B819B4Ca0008640908` |
+| RarityNFT | `0x6fA45DB87D72fCc35195EB113bEa9A8bfF6752E8` |
 | Providers | `0x066501a147bF2C161B2B957d1201BAFf8e34caF9`, `0x3384dEb6de3F86eAE7da63fab5C2F712051882A3` |
 | Bots | `qor1w04j8683s9pkj8mq7rlj70klsh99gcazleuk7j`, `qor1z2y5sf290ej95a9hht0y60jv49mxrjtl2df9mv` |
 | Admin | `0xE6f003D5c30A4Bf3DF6693e61f3cDE5C6Cd8b662` |

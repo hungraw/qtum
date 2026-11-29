@@ -89,10 +89,11 @@ h3 { font-size: 30px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.
 .mix span { color: var(--mute); font-size: 17px; }
 .mix i { font-style: normal; font-size: 64px; font-weight: 800; color: var(--or); line-height: 1; margin-top: 30px; }
 
-/* Try it out: two cards with the same three rows (title, the working part, progress and button), so titles and
-   buttons line up across them whatever sits in the middle. */
-.demos { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 56px; }
-.demo { display: grid; grid-template-rows: auto 1fr auto; gap: 24px; background: var(--white); border-radius: 28px; padding: 28px; }
+/* Try it out: a looping carousel of cards with the same three rows (title, the working part, progress and button),
+   so titles and buttons line up whatever sits in the middle. Two show at a time, one on a phone. */
+.carousel { margin-top: 56px; overflow: hidden; }
+.demos { display: flex; gap: 24px; }
+.demo { flex: 0 0 calc((100% - 24px) / 2); min-width: 0; display: grid; grid-template-rows: auto 1fr auto; gap: 24px; background: var(--white); border-radius: 28px; padding: 28px; }
 .stage { min-height: 200px; display: grid; align-content: center; justify-items: center; gap: 14px; }
 /* The steps keep their line while idle, so nothing below moves when a request starts. */
 .stage .steps[hidden] { display: flex !important; visibility: hidden; }
@@ -116,6 +117,30 @@ h3 { font-size: 30px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.
 @keyframes hop { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(-0.18em); } }
 .connect { font: inherit; color: var(--or-deep); padding: 0 0 0.12em; border-radius: 0; font-weight: 600; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 8' preserveAspectRatio='none'%3E%3Cpath d='M1.5 5.2C22 3.4 48 6.6 70 4.6s21-.4 28.5.6' fill='none' stroke='%23ee4e14' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E") left bottom / 100% 0.36em no-repeat; }
 .connect:hover { background-color: transparent; color: var(--ink); }
+
+.turn { display: flex; align-items: center; justify-content: center; gap: 18px; margin-top: 28px; }
+.arrow { width: 52px; height: 52px; padding: 0; border-radius: 99px; display: grid; place-items: center; background: var(--white); color: var(--ink); border: 1.5px solid var(--line); }
+.arrow:hover { border-color: var(--ink); background: var(--white); }
+.arrow svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.where { font: 500 15px var(--mono); color: var(--mute); min-width: 7ch; text-align: center; }
+.note { font-size: 15px; color: var(--mute); }
+
+.coin { width: 132px; height: 132px; border-radius: 50%; display: grid; place-items: center; background: var(--or-soft); color: var(--or-deep); border: 5px solid var(--or); font: 800 46px/1 var(--sans); letter-spacing: -0.03em; box-shadow: inset 0 0 0 7px var(--or-soft), inset 0 0 0 9px var(--or); }
+.coin.toss { animation: toss 0.5s linear infinite; }
+.coin.land { font-size: 30px; animation: land 0.45s cubic-bezier(0.2, 1.4, 0.4, 1); }
+@keyframes toss { to { transform: rotateX(360deg); } }
+@keyframes land { from { transform: rotateX(-180deg) scale(1.08); } to { transform: none; } }
+
+.nft { width: 150px; height: 150px; border-radius: 22px; display: grid; align-content: space-between; padding: 14px 16px; background: var(--bg); border: 1.5px solid var(--line); text-align: left; transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease; }
+.nft span { font: 500 13px var(--mono); color: var(--mute); }
+.nft b { font-size: 30px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+.nft.t2 { background: var(--or-soft); border-color: var(--or-soft); color: var(--or-deep); }
+.nft.t3 { background: var(--or-btn); border-color: var(--or-btn); color: #fff; }
+.nft.t3 span { color: #ffe2d3; }
+.nft.t4 { background: var(--ink); border-color: var(--ink); color: var(--or); }
+.nft.t4 span { color: var(--line); }
+.odds { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; font-size: 15px; color: var(--mute); }
+.odds .at { color: var(--or-deep); font-weight: 700; }
 
 .names { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; width: 100%; }
 .name { font: 600 18px/1 var(--sans); padding: 13px 10px; border-radius: 99px; background: var(--bg); color: var(--ink); border: 1.5px solid var(--line); transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease; }
@@ -177,7 +202,7 @@ details[open] > summary span { background: var(--or-soft); }
 .ic svg .fill { fill: currentColor; stroke: none; }
 .ic.ok { color: var(--ok); background: #e2f0e4; }
 .ic.bad { color: var(--bad); background: #fbe1dc; }
-.ic.sum, .ic.win { color: var(--or-deep); background: var(--or-soft); }
+.ic.sum, .ic.win, .ic.coin, .ic.gem { color: var(--or-deep); background: var(--or-soft); }
 .flow .t { font-size: 19px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.2; margin-top: 4px; }
 .flow .d { color: var(--mute); font-size: 16px; line-height: 1.45; flex: 1; }
 .flow li.bg { position: relative; overflow: hidden; padding-right: 150px; }
@@ -202,8 +227,7 @@ details[open] > summary span { background: var(--or-soft); }
   .lead { font-size: 19px; }
   .mix { grid-template-columns: 1fr; gap: 16px; }
   .mix i { margin: 0; font-size: 48px; }
-  .demos { grid-template-columns: 1fr; }
-  .demo { padding: 22px; }
+  .demo { flex-basis: 100%; padding: 22px; }
   .stage { min-height: 160px; }
   .stage .steps { font-size: 15px; white-space: nowrap; }
   .stage .steps li + li::before { margin: 0 6px; }
@@ -218,7 +242,7 @@ details[open] > summary span { background: var(--or-soft); }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .track { animation: none; }
-  .pill.buzz, .dots i { animation: none; }
+  .pill.buzz, .dots i, .coin.toss, .coin.land { animation: none; }
   .logo .u, .nav { transition: none; }
 }
 

@@ -67,29 +67,62 @@
       <h2 id="try-title">Try it out</h2>
       <p class="lead"><span id="guest">No wallet needed. <button class="connect" id="connect">Connect QoreX</button> if you want more rolls.</span><span id="wrongnet" hidden>Switch QoreX to testnet in the wallet, then come back here. Free rolls work until then.</span><span id="signed" hidden>Rolling from your QoreX wallet <b id="account"></b>. <button class="connect" id="logout">Log out</button></span></p>
 
-      <div class="demos">
-        <div class="demo">
-          <h3>Roll a number</h3>
-          <div class="stage">
-            <ol class="steps" id="strip" hidden></ol>
-            <span class="pill num" id="number" aria-live="polite">?</span>
+      <div class="carousel">
+        <div class="demos" id="demos">
+          <div class="demo">
+            <h3>Roll a number</h3>
+            <div class="stage">
+              <ol class="steps" id="strip" hidden></ol>
+              <span class="pill num" id="number" aria-live="polite">?</span>
+            </div>
+            <div class="bar">
+              <p class="status" id="roll-status"></p>
+              <button id="roll">Roll</button>
+            </div>
           </div>
-          <div class="bar">
-            <p class="status" id="roll-status"></p>
-            <button id="roll">Roll</button>
+
+          <div class="demo">
+            <h3>Pick a winner</h3>
+            <div class="stage">
+              <ol class="steps" id="pick-strip" hidden></ol>
+              <div class="names" id="names" aria-label="Names in the draw. Tap one to leave it out."></div>
+            </div>
+            <div class="bar">
+              <p class="status" id="pick-status"></p>
+              <button id="pick">Pick</button>
+            </div>
+          </div>
+
+          <div class="demo">
+            <h3>Flip a coin</h3>
+            <div class="stage">
+              <ol class="steps" id="flip-strip" hidden></ol>
+              <div class="coin" id="coin" aria-live="polite">?</div>
+              <p class="note">A game contract: heads if the result is even.</p>
+            </div>
+            <div class="bar">
+              <p class="status" id="flip-status"></p>
+              <button id="flip">Flip</button>
+            </div>
+          </div>
+
+          <div class="demo">
+            <h3>Mint an NFT</h3>
+            <div class="stage">
+              <ol class="steps" id="mint-strip" hidden></ol>
+              <div class="nft" id="nft" aria-live="polite"><span id="nft-id">Qtum'd Rarity</span><b id="tier">?</b></div>
+              <p class="odds" id="odds"><span>Common 60%</span><span>Rare 30%</span><span>Epic 9%</span><span>Legendary 1%</span></p>
+            </div>
+            <div class="bar">
+              <p class="status" id="mint-status"></p>
+              <button id="mint">Mint</button>
+            </div>
           </div>
         </div>
-
-        <div class="demo">
-          <h3>Pick a winner</h3>
-          <div class="stage">
-            <ol class="steps" id="pick-strip" hidden></ol>
-            <div class="names" id="names" aria-label="Names in the draw. Tap one to leave it out."></div>
-          </div>
-          <div class="bar">
-            <p class="status" id="pick-status"></p>
-            <button id="pick">Pick</button>
-          </div>
+        <div class="turn">
+          <button class="arrow" id="prev" aria-label="Previous demo"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <span class="where" id="where" aria-live="polite"></span>
+          <button class="arrow" id="next" aria-label="Next demo"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
         </div>
       </div>
     </section>
