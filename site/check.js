@@ -1,4 +1,4 @@
-import { publicClient, qtumd as latest, isOurs, abi, checkResult, short, roundTime, DRAND, BOT, COINFLIP, NFT, appAbi, heads, tierOf } from './chain.js';
+import { publicClient, qtumd as latest, isOurs, abi, checkResult, short, roundTime, DRAND, BOT, COINFLIP, NFT, appAbi, heads, tierOf, digits } from './chain.js';
 
 const params = new URLSearchParams(location.search);
 // A giveaway link says how many names were in the draw: check.html?id=31&n=8
@@ -60,6 +60,8 @@ function item(icon, label, title, detail, hash = '', href = '') {
   }
   (list ?? $('checks')).append(li);
 }
+// The result as a number, shortened; hover shows all of it.
+const num = (result) => Object.assign(document.createElement('code'), { className: 'num-short', textContent: digits(result), title: BigInt(result).toString() });
 const pill = (text) => Object.assign(document.createElement('span'), { className: 'pill', textContent: text });
 
 // The request's own event, found without a transaction hash in the link. The node searches at most about 9,000 blocks
@@ -137,15 +139,16 @@ async function check(id) {
   const app = (text, address) => [text, Object.assign(document.createElement('a'), { className: 'stroke', href: `https://github.com/hungraw/qtum/blob/main/contracts/src/examples/${address === COINFLIP ? 'CoinFlip' : 'RarityNFT'}.sol`, target: '_blank', rel: 'noopener', textContent: address === COINFLIP ? 'CoinFlip' : 'RarityNFT' })];
   if (by === COINFLIP.toLowerCase()) {
     const side = heads(r.result) ? 'Heads' : 'Tails';
-    item('coin', side, 'Coin flip', [...app('Made by the ', COINFLIP), ` contract, which keeps heads if the result is even. It is ${side === 'Heads' ? 'even' : 'odd'}, so `, pill(side), '.']);
-    return verdict(['Result: ', pill(side)], [...lines, [...app('Flipped by the ', COINFLIP), ' contract']]);
+    const parity = side === 'Heads' ? 'even' : 'odd';
+    item('coin', side, 'Coin flip', [...app('Made by the ', COINFLIP), ` contract, which keeps heads if the result is even. Result `, num(r.result), ` is ${parity}, so `, pill(side), '.']);
+    return verdict(['Result: ', pill(side)], [['Result ', num(r.result), ` is ${parity}`], ...lines, [...app('Flipped by the ', COINFLIP), ' contract']]);
   }
   if (by === NFT.toLowerCase()) {
     const t = tierOf(r.result);
     const token = await publicClient.readContract({ address: NFT, abi: appAbi, functionName: 'tokenOfRequest', args: [BigInt(id)] }).catch(() => null);
     const name = token ? `Token #${token}` : 'The token';
     item('gem', t.name, 'NFT rarity', [`${name} of `, ...app('', NFT).slice(1), ` gets its rarity from result mod 100. That is ${t.roll}, and ${t.range} is `, pill(t.name), '.']);
-    return verdict(['Result: ', pill(t.name)], [...lines, [`${name}, minted by `, ...app('', NFT).slice(1)]]);
+    return verdict(['Result: ', pill(t.name)], [['Result ', num(r.result), ` mod 100 is ${t.roll}`], ...lines, [`${name}, minted by `, ...app('', NFT).slice(1)]]);
   }
 
   const tag = asked?.args.tag;

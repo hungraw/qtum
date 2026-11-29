@@ -1,5 +1,5 @@
 import { sha256, parseEventLogs, createWalletClient, custom } from 'viem';
-import { BOT, publicClient, qtumd, abi, Status, roundTime, roundAt, readInputs, computeResult, DRAND, short, listTag, cleanNames, testnet, COINFLIP, NFT, APP_CALLBACK_GAS, appAbi, heads, tierOf, TIERS } from './chain.js';
+import { BOT, publicClient, qtumd, abi, Status, roundTime, roundAt, readInputs, computeResult, DRAND, short, listTag, cleanNames, testnet, COINFLIP, NFT, APP_CALLBACK_GAS, appAbi, heads, tierOf, TIERS, digits } from './chain.js';
 
 const $ = (id) => document.getElementById(id);
 const read = (functionName, args) => publicClient.readContract({ address: qtumd, abi, functionName, args });
@@ -394,39 +394,58 @@ $('pick').onclick = async () => {
   loading(button, false);
 };
 
-// Flip a coin through the CoinFlip contract: the coin tosses while the request runs and lands on the side the
-// contract will keep, heads if the result is even.
+// Flip a coin through the CoinFlip contract. The coin spins while the request runs, then jumps and tumbles onto the
+// side the contract keeps: heads if the result is even. The number is shown so anyone can see why.
+const coin = $('coin');
+for (let z = -4; z <= 4; z++) coin.insertAdjacentHTML('afterbegin', `<i class="edge" style="transform: translateZ(${z}px)"></i>`);
+let spinning = null;
+const angleNow = () => (spinning ? ((spinning.currentTime % 700) / 700) * 360 : 0);
 $('flip').onclick = async () => {
   const button = $('flip');
-  const coin = $('coin');
+  const note = $('coin-note');
+  const ground = $('ground');
   loading(button, true);
-  let swap = null;
+  let landed = false;
   try {
     await run(
       undefined, $('flip-strip'), $('flip-status'),
-      (result) => {
-        clearInterval(swap);
-        coin.classList.remove('toss');
-        coin.textContent = heads(result) ? 'Heads' : 'Tails';
-        void coin.offsetWidth;
-        coin.classList.add('land');
+      async (result) => {
+        landed = true;
+        const side = heads(result) ? 'Heads' : 'Tails';
+        const from = angleNow();
+        spinning?.cancel();
+        spinning = null;
+        // Two more full turns at least, ending face up for heads and face down (the T side) for tails.
+        const to = Math.ceil((from + 720) / 360) * 360 + (side === 'Heads' ? 0 : 180);
+        const ease = 'cubic-bezier(0.2, 0.7, 0.3, 1)';
+        if (!calm) {
+          coin.animate([{ transform: `rotateX(${from}deg)` }, { transform: `rotateX(${to}deg)` }], { duration: 1100, easing: ease, fill: 'forwards' });
+          coin.parentElement.animate(
+            [{ transform: 'none' }, { transform: 'translateY(-64px)', offset: 0.4 }, { transform: 'none', offset: 0.8 }, { transform: 'translateY(-7px)', offset: 0.9 }, { transform: 'none' }],
+            { duration: 1100, easing: 'ease-in-out' },
+          );
+          ground.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(0.55)', opacity: 0.5, offset: 0.4 }, { transform: 'scale(1)', opacity: 1, offset: 0.8 }, { transform: 'scale(1)' }], { duration: 1100, easing: 'ease-in-out' });
+          await sleep(1100);
+        } else coin.style.transform = `rotateX(${side === 'Heads' ? 0 : 180}deg)`;
+        note.innerHTML = `<b>${side}</b>: result <code title="${BigInt(result)}">${digits(result)}</code> is ${side === 'Heads' ? 'even' : 'odd'}.`;
         loading(button, false);
       },
       () => {
-        coin.classList.remove('land');
-        coin.textContent = 'H';
-        if (calm) return (coin.textContent = '···');
-        coin.classList.add('toss');
-        swap = setInterval(() => (coin.textContent = coin.textContent === 'H' ? 'T' : 'H'), 250);
+        $('coin-front').textContent = 'H';
+        note.textContent = 'A game contract: heads if the result is even.';
+        coin.getAnimations().forEach((a) => a.cancel());
+        if (!calm) spinning = coin.animate([{ transform: 'rotateX(0deg)' }, { transform: 'rotateX(360deg)' }], { duration: 700, iterations: Infinity });
       },
       '', 'flip',
     );
   } catch (e) {
     fail($('flip-status'), e);
   }
-  clearInterval(swap);
-  coin.classList.remove('toss');
-  if (/^[HT·]+$/.test(coin.textContent)) coin.textContent = '?';
+  if (!landed) {
+    spinning?.cancel();
+    spinning = null;
+    $('coin-front').textContent = '?';
+  }
   loading(button, false);
 };
 
@@ -483,8 +502,9 @@ const inView = () => (matchMedia('(max-width: 760px)').matches ? 1 : 2);
 function place() {
   [...track.children].forEach((c, i) => (c.inert = i >= inView()));
   const n = inView();
-  const shown = Array.from({ length: n }, (_, k) => ((first + k) % cards.length) + 1);
-  $('where').textContent = `${shown.join('–')} / ${cards.length}`;
+  const shown = Array.from({ length: n }, (_, k) => (first + k) % cards.length);
+  $('where').innerHTML = cards.map((_, i) => `<i class="${shown.includes(i) ? 'on' : ''}"></i>`).join('');
+  $('where').setAttribute('aria-label', `Showing ${shown.map((i) => cards[i].querySelector('h3').textContent).join(' and ')}`);
 }
 function turn(dir) {
   if (turning) return;

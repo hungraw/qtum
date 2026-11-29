@@ -122,14 +122,23 @@ h3 { font-size: 30px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.
 .arrow { width: 52px; height: 52px; padding: 0; border-radius: 99px; display: grid; place-items: center; background: var(--white); color: var(--ink); border: 1.5px solid var(--line); }
 .arrow:hover { border-color: var(--ink); background: var(--white); }
 .arrow svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.where { font: 500 15px var(--mono); color: var(--mute); min-width: 7ch; text-align: center; }
 .note { font-size: 15px; color: var(--mute); }
+.note b { color: var(--or-deep); }
+.note code, .num-short { font: 500 0.92em var(--mono); color: var(--ink); }
 
-.coin { width: 132px; height: 132px; border-radius: 50%; display: grid; place-items: center; background: var(--or-soft); color: var(--or-deep); border: 5px solid var(--or); font: 800 46px/1 var(--sans); letter-spacing: -0.03em; box-shadow: inset 0 0 0 7px var(--or-soft), inset 0 0 0 9px var(--or); }
-.coin.toss { animation: toss 0.5s linear infinite; }
-.coin.land { font-size: 30px; animation: land 0.45s cubic-bezier(0.2, 1.4, 0.4, 1); }
-@keyframes toss { to { transform: rotateX(360deg); } }
-@keyframes land { from { transform: rotateX(-180deg) scale(1.08); } to { transform: none; } }
+/* A coin with depth: two faces and a stack of thin discs for its edge. It spins while waiting, then jumps and
+   tumbles onto the side the contract keeps. */
+.toss { position: relative; width: 120px; height: 140px; display: grid; justify-items: center; perspective: 700px; }
+.coin { position: relative; width: 116px; height: 116px; transform-style: preserve-3d; }
+.coin .face, .coin .edge { position: absolute; inset: 0; border-radius: 50%; }
+.coin .face { display: grid; place-items: center; font: 800 54px/1 var(--sans); color: #fff6ef; text-shadow: 0 2px 0 var(--or-deep), 0 -1px 0 #ffc9ad; backface-visibility: hidden; background: radial-gradient(circle at 34% 28%, #ffc4a3 0%, #f8783f 30%, var(--or) 55%, var(--or-deep) 100%); box-shadow: inset 0 0 0 6px #f8783f, inset 0 0 0 8px var(--or-deep), inset 0 0 0 11px #ffb08a55; }
+.coin .front { transform: translateZ(5px); }
+.coin .back { transform: rotateX(180deg) translateZ(5px); }
+.coin .edge { background: linear-gradient(180deg, #8f2a05, var(--or-deep) 40%, #d94a12 60%, #8f2a05); }
+.ground { position: absolute; bottom: 0; width: 84px; height: 12px; border-radius: 50%; background: radial-gradient(closest-side, rgba(26, 23, 20, 0.22), transparent); }
+.dots-nav { display: flex; gap: 10px; min-width: 64px; justify-content: center; }
+.dots-nav i { width: 9px; height: 9px; border-radius: 9px; background: var(--line); transition: background 0.25s ease, width 0.25s ease; }
+.dots-nav i.on { background: var(--or); width: 22px; }
 
 .nft { width: 150px; height: 150px; border-radius: 22px; display: grid; align-content: space-between; padding: 14px 16px; background: var(--bg); border: 1.5px solid var(--line); text-align: left; transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease; }
 .nft span { font: 500 13px var(--mono); color: var(--mute); }
@@ -242,7 +251,7 @@ details[open] > summary span { background: var(--or-soft); }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .track { animation: none; }
-  .pill.buzz, .dots i, .coin.toss, .coin.land { animation: none; }
+  .pill.buzz, .dots i, .dots-nav i { animation: none; transition: none; }
   .logo .u, .nav { transition: none; }
 }
 

@@ -97,8 +97,11 @@
             <h3>Flip a coin</h3>
             <div class="stage">
               <ol class="steps" id="flip-strip" hidden></ol>
-              <div class="coin" id="coin" aria-live="polite">?</div>
-              <p class="note">A game contract: heads if the result is even.</p>
+              <div class="toss">
+                <div class="coin" id="coin"><div class="face front" id="coin-front">?</div><div class="face back">T</div></div>
+                <div class="ground" id="ground"></div>
+              </div>
+              <p class="note" id="coin-note" aria-live="polite">A game contract: heads if the result is even.</p>
             </div>
             <div class="bar">
               <p class="status" id="flip-status"></p>
@@ -121,7 +124,7 @@
         </div>
         <div class="turn">
           <button class="arrow" id="prev" aria-label="Previous demo"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-          <span class="where" id="where" aria-live="polite"></span>
+          <span class="dots-nav" id="where" role="img"></span>
           <button class="arrow" id="next" aria-label="Next demo"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
         </div>
       </div>

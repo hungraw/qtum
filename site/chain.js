@@ -19,6 +19,11 @@ export const appAbi = parseAbi([
   'event Transfer(address indexed from, address indexed to, uint256 indexed tokenId)',
 ]);
 export const heads = (result) => BigInt(result) % 2n === 0n;
+// A result is a 78-digit number; the first and last digits are enough to see it, and the last shows even or odd.
+export const digits = (result) => {
+  const d = BigInt(result).toString();
+  return d.length > 12 ? `${d.slice(0, 5)}…${d.slice(-5)}` : d;
+};
 // Same tiers as RarityNFT.onRandom: result mod 100.
 export const TIERS = [[60, 'Common', '0 to 59'], [90, 'Rare', '60 to 89'], [99, 'Epic', '90 to 98'], [100, 'Legendary', '99']];
 export const tierOf = (result) => {
