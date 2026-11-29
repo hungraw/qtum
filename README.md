@@ -1,10 +1,17 @@
-# Qtum'd
+<div align="center">
 
-![Qtum'd: randomness nobody can rig](docs/media/cover.png)
+<img src="docs/media/cover.png" alt="Qtum'd: randomness nobody can rig" width="720">
 
-Verifiable randomness on QoreChain, built for Q-Day.
+**Verifiable randomness on QoreChain that stays fair after Q-Day.**
 
-**[Try it](https://qtumd.pages.dev)** · **[Watch the video](docs/media/qtumd.mp4)** (77 s) · Testnet only
+[![Built on QoreChain](https://build.qorechain.io/badge/qtum-d.svg)](https://build.qorechain.io/p/qtum-d)
+[![CI](https://github.com/hungraw/qtum/actions/workflows/ci.yml/badge.svg)](https://github.com/hungraw/qtum/actions/workflows/ci.yml)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+[![Testnet: chain 9800](https://img.shields.io/badge/testnet-chain%209800-orange.svg)](#addresses)
+
+[**Try it**](https://qtumd.pages.dev) · [**Watch the video**](docs/media/qtumd.mp4) (77 s) · [**Build with it**](docs/build.md) · [**Run a provider**](docs/provider.md)
+
+</div>
 
 | Home | Roll and giveaway |
 |---|---|
