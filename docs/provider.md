@@ -15,15 +15,15 @@ git clone https://github.com/hungraw/qtum && cd qtum/js && npm ci && cd ../worke
 node script/provider.mjs
 ```
 
-The command:
+The command then:
 
-1. Makes a new account and saves its key to `~/.qtumd-provider/account.env`. Back that file up; it is the only copy.
-2. Prints the new account's `qor1…` address and pauses, since every later step needs gas. Paste the address into the [faucet](https://dashboard.qorechain.io/faucet) (100 QOR a day). The command sees the QOR within 10 s and carries on by itself. It asks for 20 QOR: setup costs about 0.16, the rest pays for the bot's reveals.
+1. Makes a new account and saves its key in `~/.qtumd-provider`.
+2. Waits for 20 QOR to reach the account, from the [faucet](https://dashboard.qorechain.io/faucet). Setup costs about 0.16 QOR; the rest pays for reveals.
 3. Registers the account's post-quantum key.
-4. Builds a list of 21,000,000 values (`--length` to change it) and anchors it on chain.
-5. Deploys the bot to your Cloudflare account. Wrangler opens a browser to log in the first time.
+4. Builds a list of 21,000,000 values and anchors it on chain.
+5. Deploys the bot to your Cloudflare account, through a Wrangler login.
 
-Run it again at any time: finished steps are skipped. With more than one Cloudflare account, set `CLOUDFLARE_ACCOUNT_ID` first. `--dry-run` does everything except the Cloudflare upload.
+It prints what to do at each pause and skips steps already done, so it can be run again. Options: `--length` for a different list size, `--dry-run` to stop before the Cloudflare upload. With more than one Cloudflare account, set `CLOUDFLARE_ACCOUNT_ID` first.
 
 ## What then runs by itself
 
