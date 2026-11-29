@@ -31,7 +31,7 @@ It prints what to do at each pause and skips steps already done, so it can be ru
 - It renews its own EVM window before it runs low.
 - It restarts itself after you deploy a new version.
 
-The setup itself cost 0.16 QOR on testnet; after that, gas for each reveal. If the bot stops, requests that picked you still get results, without your value. Run the command again to bring it back.
+If the bot stops, requests that picked you still get results, without your value. Run the command again to bring it back.
 
 ## Join the default list
 
