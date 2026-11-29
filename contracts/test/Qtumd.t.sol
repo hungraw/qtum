@@ -270,6 +270,8 @@ contract QtumdTest is Test {
 
         vm.expectRevert(Qtumd.WrongFee.selector);
         q.requestWith{value: FEE - 1}(a, 0, 0);
+        vm.expectRevert(Qtumd.WrongFee.selector);
+        q.requestWith{value: FEE + 1}(a, 0, 0);
 
         (a[0], a[1]) = (p2, p1);
         vm.expectRevert(Qtumd.BadProviders.selector);
@@ -290,6 +292,17 @@ contract QtumdTest is Test {
         uint32 tooHigh = q.MAX_CALLBACK_GAS() + 1;
         vm.expectRevert(Qtumd.CallbackGasTooHigh.selector);
         q.request{value: FEE}(tooHigh, 0);
+    }
+
+    /// No provider would leave a result to drand alone, which a quantum computer could work out early.
+    function test_aRequestNeedsOneToFourProviders() public {
+        vm.expectRevert(Qtumd.BadProviders.selector);
+        q.requestWith{value: FEE}(new address[](0), 0, 0);
+
+        address[] memory five = new address[](5);
+        for (uint256 i; i < 5; i++) five[i] = address(uint160(i + 1));
+        vm.expectRevert(Qtumd.BadProviders.selector);
+        q.requestWith{value: FEE}(five, 0, 0);
     }
 
     function test_failingCallbackStillStoresResult() public {
@@ -321,19 +334,20 @@ contract QtumdTest is Test {
         _register(0);
         address[] memory one = new address[](1);
         one[0] = p1;
-        // This test is about the delay, so the admin's signature is simply accepted by the stand-in.
-        KEYS.setKey(ADMIN, hex"aa", true);
-        VERIFY.addValid(hex"aa", hex"01", q.defaultsMessage(one, 0));
+        // The message and signature come from the fixture, built outside the contract.
+        bytes memory sig = vm.parseJsonBytes(json, ".admin.signature");
+        KEYS.setKey(ADMIN, vm.parseJsonBytes(json, ".admin.publicKey"), true);
+        VERIFY.addValid(vm.parseJsonBytes(json, ".admin.publicKey"), sig, vm.parseJsonBytes(json, ".admin.message"));
 
         address[] memory unregistered = new address[](1);
         unregistered[0] = p2;
         vm.expectRevert(abi.encodeWithSelector(Qtumd.ProviderUnavailable.selector, p2));
-        q.proposeDefaults(unregistered, hex"01");
+        q.proposeDefaults(unregistered, sig);
         vm.expectRevert(Qtumd.BadSignature.selector);
         q.proposeDefaults(one, hex"02");
-        q.proposeDefaults(one, hex"01");
+        q.proposeDefaults(one, sig);
         vm.expectRevert(Qtumd.BadSignature.selector);
-        q.proposeDefaults(one, hex"01");
+        q.proposeDefaults(one, sig);
 
         vm.warp(vm.getBlockTimestamp() + 1 days - 1);
         vm.expectRevert(Qtumd.TooEarly.selector);
@@ -341,6 +355,9 @@ contract QtumdTest is Test {
         vm.warp(vm.getBlockTimestamp() + 1);
         q.applyDefaults();
         assertEq(q.getRequest(app.ask{value: FEE}(q, 0)).picks.length, 1);
+        // A second apply would set an empty list: requests with no provider at all.
+        vm.expectRevert(Qtumd.TooEarly.selector);
+        q.applyDefaults();
     }
 
     function test_withdrawPaysWhatIsOwed() public {

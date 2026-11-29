@@ -41,6 +41,12 @@ plant $Q 'if (block.timestamp <= revealDeadline(r.round)) revert TooEarly();' ''
 plant $Q 'revealedAt[provider][seq] = uint64(block.timestamp);' '' "reveal time not stored"
 plant $Q 'adminNonce++;' '' "admin nonce not advanced"
 plant $Q 'if (nextDefaultsAt == 0 || block.timestamp < nextDefaultsAt) revert TooEarly();' '' "defaults applied without the delay"
+plant $Q 'list.length == 0 || list.length > MAX_PROVIDERS' 'list.length > MAX_PROVIDERS' "a request with no provider allowed"
+plant $Q 'list.length > MAX_PROVIDERS' 'list.length > MAX_PROVIDERS + 1' "five providers allowed"
+plant $Q 'msg.value != quote(callbackGas)' 'msg.value < quote(callbackGas)' "overpayment kept"
+plant $Q '        delete nextDefaults;
+        nextDefaultsAt = 0;' '        delete nextDefaults;' "defaults applied twice, leaving an empty list"
+plant $Q 'abi.encodePacked("qtumd/defaults/v1", block.chainid, address(this), list, nonce)' 'abi.encodePacked("qtumd/defaults/v1", block.chainid, list, nonce)' "admin signature replayable on another Qtumd"
 plant $P 'return ok && out.length == 32 && abi.decode(out, (bool));' 'return ok;' "pqcVerify answer ignored"
 plant $P '!registered || !proven ||' '!registered ||' "unproven post-quantum key accepted"
 plant $D 'if (!BLS.isValidSignature([sig.x, sig.y])) return false;' '' "curve check before pairing removed"

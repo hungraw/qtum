@@ -19,6 +19,8 @@ Verifiable randomness on QoreChain, built for Q-Day.
 - **Quiet providers are skipped.** A value that arrives late is left out and the result still comes.
 - **Anyone can check.** The check page recomputes the result in your browser from the chain and drand.
 
+**Why two sources.** Each covers the other's gap. drand is public and unbiased today, but a quantum computer could work out its rounds early. A hash chain stays secret after Q-Day, but whoever runs it knows its next value, and in a commit-reveal between two parties the last to reveal can walk away from a result it dislikes. Mixed, nobody has to be trusted alone: before Q-Day drand hides the result from every provider, and after Q-Day one honest provider keeps it unpredictable.
+
 Full design: [How it works](docs/protocol.md).
 
 ## Use it
@@ -57,7 +59,7 @@ One command sets it up on a free Cloudflare account: [docs/provider.md](docs/pro
 | drand signature for the wrong round | Refused, 2 of 2 | same |
 | Reveals from our two bots on two Cloudflare accounts | 12 of 12 counted, 1 to 3 s to spare | `worker/script/reveal-timing.mjs` |
 | Demo roll, click to number | 7.5 to 7.9 s | `worker/script/roll-timing.mjs` |
-| Foundry tests, then 41 planted bugs | 28 pass, 41 of 41 caught | `forge test`, `contracts/test/planted-bugs.sh` |
+| Foundry tests, then 46 planted bugs | 29 pass, 46 of 46 caught | `forge test`, `contracts/test/planted-bugs.sh` |
 
 Output of the first run: [testnet-run.json](contracts/deployments/testnet-run.json). To rerun it with your own account (about 3 QOR from the faucet), put `MNEMONIC` and `EVM_ADDRESS` in an env file, then:
 

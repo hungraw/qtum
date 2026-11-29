@@ -21,7 +21,7 @@ Qtum'd was built by one person, Tuan Hung Nguyen, with Claude Code (Anthropic, O
 1. **Rules first.** An instructions file in the repo sets the rules every session starts from.
 2. **Facts from the chain.** Before designing, the agent probed testnet with real transactions. It found `BLOCKHASH` returns zero and `PREVRANDAO` is constant, so there is no in-contract randomness. The design starts from that.
 3. **Small steps, live checks.** Every change ends with `forge test`, the planted-bug script and, for anything on chain, a testnet run.
-4. **Planted bugs.** `contracts/test/planted-bugs.sh` puts 41 known bugs in one at a time; the tests catch all 41.
+4. **Planted bugs.** `contracts/test/planted-bugs.sh` puts 46 known bugs in one at a time; the tests catch all 46.
 5. **Separate reviewers.** One agent hunted cheats, one hunted bugs, a fresh one checked the fixes. All in [docs/review.md](docs/review.md).
 6. **QCAI.** Two runs on the deployed source, 65/100 both times, every finding answered in [docs/audit](docs/audit/README.md).
 

@@ -32,6 +32,10 @@ function hashChain(seed) {
 const anchorMessage = (provider, anchor, nonce) =>
   concatBytes(new TextEncoder().encode('qtumd/anchor/v1'), word(CHAIN_ID), addr(QTUMD), addr(provider), hexToBytes(anchor.slice(2)), u64(nonce));
 
+// abi.encodePacked pads each address in an array to 32 bytes.
+const defaultsMessage = (list, nonce) =>
+  concatBytes(new TextEncoder().encode('qtumd/defaults/v1'), word(CHAIN_ID), addr(QTUMD), ...list.map((a) => word(BigInt(a))), u64(nonce));
+
 const rounds = await Promise.all(ROUNDS.map(round));
 
 const providers = PROVIDERS.map((address, i) => {
@@ -54,6 +58,11 @@ const providers = PROVIDERS.map((address, i) => {
   };
 });
 
+const adminKeys = ml_dsa87.keygen(new Uint8Array(32).fill(9));
+const adminMessage = defaultsMessage([PROVIDERS[0]], 0);
+if (!ml_dsa87.verify(ml_dsa87.sign(adminMessage, adminKeys.secretKey), adminMessage, adminKeys.publicKey)) throw new Error("self-check failed");
+const admin = { publicKey: hex(adminKeys.publicKey), message: hex(adminMessage), signature: hex(ml_dsa87.sign(adminMessage, adminKeys.secretKey)) };
+
 // Result of request 1 on the newest round, using each provider's first reveal.
 // keccak256(abi.encode(bytes32 randomness, bytes32[] values, uint256 id))
 const target = rounds[rounds.length - 1];
@@ -65,6 +74,6 @@ const secondLate = [values[0], new Uint8Array(32)];
 
 writeFileSync(
   new URL('./fixtures.json', import.meta.url),
-  JSON.stringify({ chainId: Number(CHAIN_ID), qtumd: QTUMD, rounds, providers, expected: { id: 1, round: target.round, result: resultFor(values), resultSecondLate: resultFor(secondLate) } }, null, 2) + '\n',
+  JSON.stringify({ chainId: Number(CHAIN_ID), qtumd: QTUMD, rounds, providers, admin, expected: { id: 1, round: target.round, result: resultFor(values), resultSecondLate: resultFor(secondLate) } }, null, 2) + '\n',
 );
 console.log('fixtures.json written');
