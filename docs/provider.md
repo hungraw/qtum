@@ -18,7 +18,7 @@ node script/provider.mjs
 The command:
 
 1. Makes a new account and saves its key to `~/.qtumd-provider/account.env`. Back that file up; it is the only copy.
-2. Waits until the account holds 20 QOR. Get it from the [faucet](https://dashboard.qorechain.io/faucet) (100 QOR a day).
+2. Prints the new account's `qor1…` address and pauses, since every later step needs gas. Paste the address into the [faucet](https://dashboard.qorechain.io/faucet) (100 QOR a day). The command sees the QOR within 10 s and carries on by itself. It asks for 20 QOR: setup costs about 0.16, the rest pays for the bot's reveals.
 3. Registers the account's post-quantum key.
 4. Builds a list of 21,000,000 values (`--length` to change it) and anchors it on chain.
 5. Deploys the bot to your Cloudflare account. Wrangler opens a browser to log in the first time.

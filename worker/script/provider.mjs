@@ -46,7 +46,8 @@ const balance = async () => {
 };
 if ((await balance()) < MIN_QOR) {
   console.log(`   Send at least ${MIN_QOR} QOR to ${me.cosmos}`);
-  console.log('   Faucet: https://dashboard.qorechain.io/faucet (100 QOR a day). Waiting...');
+  console.log('   Paste it into https://dashboard.qorechain.io/faucet (100 QOR a day).');
+  console.log('   Leave this running: it carries on by itself once the QOR arrives.');
   while ((await balance()) < MIN_QOR) await new Promise((r) => setTimeout(r, 10_000));
 }
 console.log(`   ${await balance()} QOR`);
