@@ -7,7 +7,7 @@ QoreChain's AI auditor, run twice on the flattened Qtumd source. The contract ha
 | Audit ID | QCAIA-1795795976578-AF3CFC03 | QCAIA-1795885901301-10E1F7B9 |
 | Date (UTC) | 2026-11-27 16:12 | 2026-11-28 17:11 |
 | Score | 65/100, medium risk | 65/100, medium risk |
-| Report | [qcai-stage1-report.html](qcai-stage1-report.html) | [report.html](https://qorechain-audit-reports-362958365954.s3.amazonaws.com/audits/QCAIA-1795885901301-10E1F7B9/report.html) |
+| Report | [qcai-stage1-report.html](qcai-stage1-report.html) | [qcai-stage2-report.html](qcai-stage2-report.html) ([original](https://qorechain-audit-reports-362958365954.s3.amazonaws.com/audits/QCAIA-1795885901301-10E1F7B9/report.html)) |
 
 - File: [Qtumd.flat.sol](Qtumd.flat.sol), from `forge flatten src/Qtumd.sol` at f111cd4
 - SHA-256: `a132d047b2a79a32c3dba8672938ff9e5a61a9d7a9b2879fdaf15462b7158e19`
